@@ -1,0 +1,1798 @@
+openapi: 3.0.3
+info:
+  title: GeoMeNow Mock / Backend API
+  version: 1.0.0
+  description: |
+    Contract implemented by Android `MockApiService` (`assets/mock/**`).
+    Production base URL is not used by the mock. Empty lists return HTTP 200.
+  contact:
+    name: GeoMeNow mobile
+servers:
+  - url: https://api.geomenow.com/v1
+    description: Future production
+  - url: mock://geomenow/v1
+    description: In-app Android mock (assets)
+
+tags:
+  - name: Auth
+  - name: Me
+  - name: Home
+  - name: Properties
+  - name: Searches
+  - name: AR
+  - name: Routing
+  - name: Messaging
+  - name: AI
+  - name: Viewings
+  - name: Content
+  - name: Support
+  - name: Notifications
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationEnvelope'
+        '400':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Login with email or identifier
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationEnvelope'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /auth/oauth/{provider}:
+    post:
+      tags: [Auth]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/OAuthProvider'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OAuthRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthenticationEnvelope'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /auth/token/refresh:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200':
+          description: Rotated tokens
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AuthTokens'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '204': { description: Logged out }
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /auth/password/forgot:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202':
+          description: Always generic success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageEnvelope'
+
+  /auth/password/reset:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, new_password]
+              properties:
+                token: { type: string }
+                new_password: { type: string }
+      responses:
+        '200':
+          description: Reset
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      reset: { type: boolean }
+        '400':
+          $ref: '#/components/responses/Error'
+
+  /me:
+    get:
+      tags: [Me]
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelope'
+        '401':
+          $ref: '#/components/responses/Error'
+    patch:
+      tags: [Me]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelope'
+
+  /me/avatar:
+    post:
+      tags: [Me]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AvatarUploadResult'
+
+  /me/preferences:
+    get:
+      tags: [Me]
+      responses:
+        '200':
+          description: Preferences
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesEnvelope'
+    put:
+      tags: [Me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserPreferences'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreferencesEnvelope'
+
+  /devices/permissions:
+    post:
+      tags: [Me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DevicePermissions'
+      responses:
+        '204': { description: Recorded }
+
+  /me/history:
+    get:
+      tags: [Me]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Viewed properties
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertySummaryPage'
+    post:
+      tags: [Me]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [property_id]
+              properties:
+                property_id: { type: string }
+                source: { type: string }
+      responses:
+        '204': { description: Recorded }
+
+  /me/ar-history:
+    get:
+      tags: [AR]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: AR sessions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArHistoryPage'
+
+  /me/saved-properties:
+    get:
+      tags: [Me]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Saved listings (empty array is valid)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertySummaryPage'
+
+  /me/saved-properties/{propertyId}:
+    put:
+      tags: [Me]
+      parameters:
+        - $ref: '#/components/parameters/PropertyId'
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      saved: { type: boolean }
+                      property_id: { type: string }
+    delete:
+      tags: [Me]
+      parameters:
+        - $ref: '#/components/parameters/PropertyId'
+      responses:
+        '204': { description: Unsaved }
+
+  /home/feed:
+    get:
+      tags: [Home]
+      parameters:
+        - $ref: '#/components/parameters/Lat'
+        - $ref: '#/components/parameters/Lng'
+        - name: mode
+          in: query
+          schema: { type: string, enum: [rent, buy, commercial, new_projects] }
+      responses:
+        '200':
+          description: Home chrome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HomeFeedEnvelope'
+
+  /properties/search:
+    get:
+      tags: [Properties]
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: mode
+          in: query
+          schema: { type: string }
+        - name: min_price
+          in: query
+          schema: { type: number }
+        - name: max_price
+          in: query
+          schema: { type: number }
+        - name: beds
+          in: query
+          schema: { type: integer }
+        - name: radius_m
+          in: query
+          schema: { type: integer }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [best_match, nearest, price_asc, price_desc] }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Search page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertySummaryPage'
+
+  /properties/nearby:
+    get:
+      tags: [Properties]
+      parameters:
+        - $ref: '#/components/parameters/Lat'
+        - $ref: '#/components/parameters/Lng'
+        - name: radius_m
+          in: query
+          schema: { type: integer, default: 3000 }
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Nearby cluster
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NearbyPropertiesEnvelope'
+
+  /properties/match-count:
+    get:
+      tags: [Properties]
+      parameters:
+        - name: lat
+          in: query
+          schema: { type: number }
+        - name: lng
+          in: query
+          schema: { type: number }
+      responses:
+        '200':
+          description: Personalization match count
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      count: { type: integer }
+
+  /properties/{propertyId}:
+    get:
+      tags: [Properties]
+      parameters:
+        - $ref: '#/components/parameters/PropertyId'
+        - name: lat
+          in: query
+          schema: { type: number }
+        - name: lng
+          in: query
+          schema: { type: number }
+      responses:
+        '200':
+          description: Full property
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertyEnvelope'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /properties/{propertyId}/preview:
+    get:
+      tags: [Properties]
+      parameters:
+        - $ref: '#/components/parameters/PropertyId'
+      responses:
+        '200':
+          description: Compact preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PropertySummary'
+
+  /properties/{propertyId}/nearby-pois:
+    get:
+      tags: [Properties]
+      parameters:
+        - $ref: '#/components/parameters/PropertyId'
+      responses:
+        '200':
+          description: Neighborhood POIs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NeighborhoodPoi'
+
+  /properties/{propertyId}/related:
+    get:
+      tags: [Properties]
+      parameters:
+        - $ref: '#/components/parameters/PropertyId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Related listings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PropertySummaryPage'
+
+  /properties/{propertyId}/share-link:
+    post:
+      tags: [Properties]
+      parameters:
+        - $ref: '#/components/parameters/PropertyId'
+      responses:
+        '200':
+          description: Share URL
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      url: { type: string }
+
+  /properties/{propertyId}/viewing-availability:
+    get:
+      tags: [Viewings]
+      parameters:
+        - $ref: '#/components/parameters/PropertyId'
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: Calendar + slots
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewingAvailabilityEnvelope'
+
+  /searches/recent:
+    get:
+      tags: [Searches]
+      responses:
+        '200':
+          description: Recent queries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RecentSearch'
+
+  /searches/saved:
+    get:
+      tags: [Searches]
+      responses:
+        '200':
+          description: Saved searches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SavedSearch'
+    post:
+      tags: [Searches]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSavedSearchRequest'
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SavedSearch'
+
+  /searches/saved/{searchId}:
+    delete:
+      tags: [Searches]
+      parameters:
+        - name: searchId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204': { description: Deleted }
+
+  /ar/readiness:
+    get:
+      tags: [AR]
+      parameters:
+        - $ref: '#/components/parameters/Lat'
+        - $ref: '#/components/parameters/Lng'
+      responses:
+        '200':
+          description: Device + coverage readiness
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArReadiness'
+
+  /ar/sessions:
+    post:
+      tags: [AR]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lat: { type: number }
+                lng: { type: number }
+                mode: { type: string, enum: [discovery, property] }
+                property_id: { type: string }
+      responses:
+        '201':
+          description: Session
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArSession'
+
+  /ar/properties:
+    get:
+      tags: [AR]
+      parameters:
+        - name: session_id
+          in: query
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/Lat'
+        - $ref: '#/components/parameters/Lng'
+        - name: radius_m
+          in: query
+          schema: { type: integer, default: 500 }
+      responses:
+        '200':
+          description: Overlay cards
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArOverlays'
+
+  /ar/properties/{propertyId}/eligibility:
+    get:
+      tags: [AR]
+      parameters:
+        - $ref: '#/components/parameters/PropertyId'
+        - $ref: '#/components/parameters/Lat'
+        - $ref: '#/components/parameters/Lng'
+      responses:
+        '200':
+          description: In-range / out-of-range gate
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ArEligibility'
+
+  /ar/vps/scans:
+    post:
+      tags: [AR]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                session_id: { type: string }
+                progress: { type: number }
+      responses:
+        '200':
+          description: Scan progress
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/VpsScanProgress'
+
+  /routing/estimate:
+    get:
+      tags: [Routing]
+      parameters:
+        - name: origin_lat
+          in: query
+          required: true
+          schema: { type: number }
+        - name: origin_lng
+          in: query
+          required: true
+          schema: { type: number }
+        - name: property_id
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Walk estimate
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TravelEstimate'
+
+  /routing/directions:
+    post:
+      tags: [Routing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectionsRequest'
+      responses:
+        '200':
+          description: Walking route
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NavigationRoute'
+
+  /conversations:
+    get:
+      tags: [Messaging]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - name: q
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Inbox
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationPage'
+    post:
+      tags: [Messaging]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [property_id]
+              properties:
+                property_id: { type: string }
+                agent_id: { type: string }
+      responses:
+        '201':
+          description: Created or reused
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+
+  /conversations/{conversationId}:
+    get:
+      tags: [Messaging]
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+      responses:
+        '200':
+          description: Thread header
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Conversation'
+
+  /conversations/{conversationId}/messages:
+    get:
+      tags: [Messaging]
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Messages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessagePage'
+    post:
+      tags: [Messaging]
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '201':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ChatMessage'
+
+  /conversations/{conversationId}/attachments:
+    post:
+      tags: [Messaging]
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MessageAttachment'
+
+  /conversations/{conversationId}/read:
+    post:
+      tags: [Messaging]
+      parameters:
+        - $ref: '#/components/parameters/ConversationId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                last_read_message_id: { type: string }
+      responses:
+        '204': { description: Marked }
+
+  /ai/geochat/summary:
+    get:
+      tags: [AI]
+      responses:
+        '200':
+          description: Inbox promo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GeoChatSummary'
+
+  /ai/geochat/sessions:
+    post:
+      tags: [AI]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                seed_prompt: { type: string }
+                property_id: { type: string }
+      responses:
+        '201':
+          description: Session
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/GeoChatSession'
+
+  /ai/geochat/sessions/{sessionId}/messages:
+    get:
+      tags: [AI]
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: History
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeoChatMessagePage'
+    post:
+      tags: [AI]
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string }
+                client_message_id: { type: string }
+      responses:
+        '202':
+          description: Accepted (poll GET or stream)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      job_id: { type: string }
+                      status: { type: string }
+
+  /ai/geochat/sessions/{sessionId}/actions:
+    post:
+      tags: [AI]
+      parameters:
+        - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: { type: string }
+                payload: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: Action result
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /ai/suggestions/viewing-notes:
+    post:
+      tags: [AI]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                property_id: { type: string }
+                viewing_type: { type: string, enum: [in_person, virtual] }
+      responses:
+        '200':
+          description: Suggested chips
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      chips:
+                        type: array
+                        items: { type: string }
+                      summary: { type: string }
+
+  /viewings:
+    post:
+      tags: [Viewings]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAppointmentRequest'
+      responses:
+        '201':
+          description: Requested
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentEnvelope'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /viewings/upcoming:
+    get:
+      tags: [Viewings]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 10 }
+      responses:
+        '200':
+          description: Upcoming cards
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UpcomingViewingCard'
+
+  /viewings/{viewingId}:
+    get:
+      tags: [Viewings]
+      parameters:
+        - $ref: '#/components/parameters/ViewingId'
+      responses:
+        '200':
+          description: Appointment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentEnvelope'
+
+  /viewings/{viewingId}/reschedule:
+    post:
+      tags: [Viewings]
+      parameters:
+        - $ref: '#/components/parameters/ViewingId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slot_start]
+              properties:
+                slot_start: { type: string, format: date-time }
+                duration_minutes: { type: integer }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppointmentEnvelope'
+
+  /viewings/{viewingId}/cancel:
+    post:
+      tags: [Viewings]
+      parameters:
+        - $ref: '#/components/parameters/ViewingId'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      cancelled: { type: boolean }
+                      viewing_id: { type: string }
+
+  /agents/{agentId}:
+    get:
+      tags: [Viewings]
+      parameters:
+        - name: agentId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Agent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Agent'
+
+  /content/onboarding:
+    get:
+      tags: [Content]
+      security: []
+      responses:
+        '200':
+          description: Onboarding slides
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /content/faqs:
+    get:
+      tags: [Content]
+      security: []
+      responses:
+        '200':
+          description: FAQs
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /content/legal/{doc}:
+    get:
+      tags: [Content]
+      security: []
+      parameters:
+        - name: doc
+          in: path
+          required: true
+          schema: { type: string, enum: [terms, privacy] }
+      responses:
+        '200':
+          description: Legal document
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /support/tickets:
+    post:
+      tags: [Support]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, body]
+              properties:
+                subject: { type: string }
+                body: { type: string }
+                email: { type: string }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Notification inbox
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    PropertyId:
+      name: propertyId
+      in: path
+      required: true
+      schema: { type: string }
+    ConversationId:
+      name: conversationId
+      in: path
+      required: true
+      schema: { type: string }
+    ViewingId:
+      name: viewingId
+      in: path
+      required: true
+      schema: { type: string }
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      schema: { type: string }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, default: 20 }
+    Lat:
+      name: lat
+      in: query
+      required: true
+      schema: { type: number }
+    Lng:
+      name: lng
+      in: query
+      required: true
+      schema: { type: number }
+    OAuthProvider:
+      name: provider
+      in: path
+      required: true
+      schema: { type: string, enum: [apple, google] }
+
+  responses:
+    Error:
+      description: Error envelope
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: object, additionalProperties: true }
+
+    PageMeta:
+      type: object
+      properties:
+        total: { type: integer }
+        next_cursor: { type: string, nullable: true }
+        has_more: { type: boolean }
+        limit: { type: integer }
+        sort: { type: string }
+
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: number }
+        currency: { type: string, enum: [USD, AED] }
+        period: { type: string, enum: [month, year] }
+
+    GeoPoint:
+      type: object
+      required: [lat, lng]
+      properties:
+        lat: { type: number }
+        lng: { type: number }
+
+    RegisterRequest:
+      type: object
+      required: [full_name, email, password, accepted_terms]
+      properties:
+        full_name: { type: string }
+        email: { type: string, format: email }
+        password: { type: string }
+        accepted_terms: { type: boolean }
+
+    LoginRequest:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier: { type: string }
+        password: { type: string }
+
+    OAuthRequest:
+      type: object
+      required: [id_token]
+      properties:
+        id_token: { type: string }
+        nonce: { type: string }
+
+    AuthTokens:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        expires_in: { type: integer }
+
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        full_name: { type: string }
+        email: { type: string }
+        avatar_url: { type: string, nullable: true }
+        locale: { type: string }
+        membership:
+          type: object
+          properties:
+            tier: { type: string }
+            member_since: { type: string }
+
+    AuthenticationEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            user: { $ref: '#/components/schemas/User' }
+            tokens: { $ref: '#/components/schemas/AuthTokens' }
+
+    UserEnvelope:
+      type: object
+      properties:
+        data: { $ref: '#/components/schemas/User' }
+
+    MessageEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            message: { type: string }
+
+    UpdateUserRequest:
+      type: object
+      properties:
+        full_name: { type: string }
+        locale: { type: string }
+        avatar_media_id: { type: string }
+
+    AvatarUploadResult:
+      type: object
+      properties:
+        avatar_url: { type: string }
+        media_id: { type: string }
+
+    UserPreferences:
+      type: object
+      properties:
+        transaction_modes:
+          type: array
+          items: { type: string, enum: [rent, buy, commercial, new_projects] }
+        budget:
+          allOf:
+            - $ref: '#/components/schemas/Money'
+            - type: object
+              properties:
+                min: { type: number }
+                max: { type: number }
+        preferred_areas:
+          type: array
+          items: { type: string }
+        property_types:
+          type: array
+          items: { type: string }
+        interests:
+          type: array
+          items: { type: string }
+        beds_min: { type: integer }
+        baths_min: { type: integer }
+
+    PreferencesEnvelope:
+      type: object
+      properties:
+        data: { $ref: '#/components/schemas/UserPreferences' }
+
+    DevicePermissions:
+      type: object
+      properties:
+        device_id: { type: string }
+        camera: { type: string }
+        location: { type: string }
+        notifications: { type: string }
+
+    PropertySummary:
+      type: object
+      required: [id, title, price]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        address: { type: string }
+        lat: { type: number }
+        lng: { type: number }
+        distance_m: { type: number }
+        price: { $ref: '#/components/schemas/Money' }
+        beds: { type: integer }
+        baths: { type: integer }
+        sqft: { type: integer }
+        floor: { type: integer }
+        property_type: { type: string }
+        badges:
+          type: array
+          items: { type: string, enum: [ar_ready, verified, new, open_house] }
+        ai_match_percent: { type: integer }
+        thumbnail_url: { type: string }
+        is_saved: { type: boolean }
+
+    PropertySummaryPage:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/PropertySummary' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+
+    Property:
+      allOf:
+        - $ref: '#/components/schemas/PropertySummary'
+        - type: object
+          properties:
+            description: { type: string }
+            amenities:
+              type: array
+              items: { type: string }
+            media:
+              type: object
+              additionalProperties: true
+            agent: { $ref: '#/components/schemas/Agent' }
+            ai_insight:
+              type: object
+              additionalProperties: true
+
+    PropertyEnvelope:
+      type: object
+      properties:
+        data: { $ref: '#/components/schemas/Property' }
+
+    NearbyPropertiesEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/PropertySummary' }
+            radius_m: { type: integer }
+
+    NeighborhoodPoi:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        category: { type: string }
+        distance_m: { type: number }
+
+    HomeFeedEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            greeting:
+              type: object
+              properties:
+                time_of_day: { type: string, enum: [morning, afternoon, evening, night] }
+                display_name: { type: string }
+            gps_status: { type: string }
+            ar_launch:
+              type: object
+              properties:
+                nearby_count: { type: integer }
+                radius_m: { type: integer }
+                scan_ready: { type: boolean }
+            ai_card:
+              type: object
+              additionalProperties: true
+            preference_chips:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  label: { type: string }
+                  matched: { type: boolean }
+            active_mode: { type: string }
+
+    RecentSearch:
+      type: object
+      properties:
+        id: { type: string }
+        query: { type: string }
+        created_at: { type: string, format: date-time }
+
+    SavedSearch:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        filter: { type: object, additionalProperties: true }
+
+    CreateSavedSearchRequest:
+      type: object
+      properties:
+        name: { type: string }
+        filter: { type: object, additionalProperties: true }
+
+    ArReadiness:
+      type: object
+      properties:
+        ready: { type: boolean }
+        coverage: { type: string }
+        reasons:
+          type: array
+          items: { type: string }
+
+    ArSession:
+      type: object
+      properties:
+        id: { type: string }
+        expires_at: { type: string, format: date-time }
+
+    ArOverlays:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PropertySummary' }
+        radius_m: { type: integer }
+
+    ArEligibility:
+      type: object
+      properties:
+        eligible: { type: boolean }
+        reason: { type: string }
+        distance_m: { type: number }
+
+    VpsScanProgress:
+      type: object
+      properties:
+        status: { type: string, enum: [scanning, complete, failed] }
+        progress: { type: number }
+
+    ArHistoryItem:
+      type: object
+      properties:
+        id: { type: string }
+        property: { $ref: '#/components/schemas/PropertySummary' }
+        duration_minutes: { type: integer }
+        started_at: { type: string, format: date-time }
+
+    ArHistoryPage:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/ArHistoryItem' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+
+    TravelEstimate:
+      type: object
+      properties:
+        distance_m: { type: number }
+        duration_s: { type: number }
+        mode: { type: string }
+
+    DirectionsRequest:
+      type: object
+      properties:
+        origin: { $ref: '#/components/schemas/GeoPoint' }
+        destination: { $ref: '#/components/schemas/GeoPoint' }
+        property_id: { type: string }
+        mode: { type: string, enum: [walk], default: walk }
+
+    NavigationRoute:
+      type: object
+      properties:
+        distance_m: { type: number }
+        duration_s: { type: number }
+        walk_minutes: { type: integer }
+        polyline:
+          type: array
+          items: { $ref: '#/components/schemas/GeoPoint' }
+
+    Agent:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        avatar_url: { type: string }
+        title: { type: string }
+        rating: { type: number }
+        review_count: { type: integer }
+        verified: { type: boolean }
+        online: { type: boolean }
+
+    Conversation:
+      type: object
+      properties:
+        id: { type: string }
+        agent: { $ref: '#/components/schemas/Agent' }
+        property: { $ref: '#/components/schemas/PropertySummary' }
+        last_message: { type: string }
+        last_message_at: { type: string, format: date-time }
+        unread_count: { type: integer }
+        status_label: { type: string }
+
+    ConversationPage:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Conversation' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+
+    ChatMessage:
+      type: object
+      properties:
+        id: { type: string }
+        conversation_id: { type: string }
+        sender: { type: string, enum: [user, agent, system] }
+        text: { type: string }
+        created_at: { type: string, format: date-time }
+        attachments:
+          type: array
+          items: { $ref: '#/components/schemas/MessageAttachment' }
+
+    MessagePage:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/ChatMessage' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+
+    SendMessageRequest:
+      type: object
+      properties:
+        text: { type: string }
+        client_message_id: { type: string }
+        attachment_ids:
+          type: array
+          items: { type: string }
+
+    MessageAttachment:
+      type: object
+      properties:
+        id: { type: string }
+        kind: { type: string }
+        url: { type: string }
+        file_name: { type: string }
+
+    GeoChatSummary:
+      type: object
+      properties:
+        title: { type: string }
+        subtitle: { type: string }
+        unread: { type: boolean }
+
+    GeoChatSession:
+      type: object
+      properties:
+        id: { type: string }
+
+    GeoChatMessage:
+      type: object
+      properties:
+        id: { type: string }
+        role: { type: string, enum: [user, assistant] }
+        text: { type: string }
+        created_at: { type: string, format: date-time }
+        links:
+          type: array
+          items:
+            type: object
+            properties:
+              type: { type: string }
+              property_id: { type: string }
+
+    GeoChatMessagePage:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/GeoChatMessage' }
+        meta: { $ref: '#/components/schemas/PageMeta' }
+
+    CreateAppointmentRequest:
+      type: object
+      required: [property_id, slot_start, duration_minutes, type]
+      properties:
+        property_id: { type: string }
+        slot_start: { type: string, format: date-time }
+        duration_minutes: { type: integer, enum: [30, 45, 60] }
+        type: { type: string, enum: [in_person, virtual] }
+        note: { type: string }
+
+    Appointment:
+      type: object
+      properties:
+        id: { type: string }
+        property_id: { type: string }
+        property: { $ref: '#/components/schemas/PropertySummary' }
+        slot_start: { type: string, format: date-time }
+        duration_minutes: { type: integer }
+        type: { type: string, enum: [in_person, virtual] }
+        status: { type: string, enum: [requested, confirmed, cancelled, completed] }
+        note: { type: string }
+        agent: { $ref: '#/components/schemas/Agent' }
+        agent_notified: { type: boolean }
+        cancellation_policy: { type: string }
+
+    AppointmentEnvelope:
+      type: object
+      properties:
+        data: { $ref: '#/components/schemas/Appointment' }
+
+    UpcomingViewingCard:
+      type: object
+      properties:
+        viewing: { $ref: '#/components/schemas/Appointment' }
+
+    ViewingAvailabilityEnvelope:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            durations_minutes:
+              type: array
+              items: { type: integer }
+            days:
+              type: array
+              items:
+                type: object
+                properties:
+                  date: { type: string, format: date }
+                  status: { type: string, enum: [available, unavailable] }
+                  slots:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        start: { type: string, format: date-time }
+                        available: { type: boolean }
+            agent: { $ref: '#/components/schemas/Agent' }
+
+security:
+  - bearerAuth: []

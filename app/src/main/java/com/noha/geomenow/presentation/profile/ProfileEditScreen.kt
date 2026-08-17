@@ -1,0 +1,197 @@
+package com.noha.geomenow.presentation.profile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.noha.geoarlearning.R
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.noha.geoarlearning.domain.geomenow.model.user.BudgetRange
+import com.noha.geoarlearning.domain.geomenow.model.user.TransactionMode
+import com.noha.geoarlearning.domain.geomenow.model.user.UserPreferences
+import com.noha.geoarlearning.domain.geomenow.repository.UserRepository
+import com.noha.geoarlearning.domain.geomenow.result.DataResult
+import com.noha.geomenow.designsystem.theme.GeoMeNowColors
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class ProfileEditViewModel @Inject constructor(
+    private val repository: UserRepository
+) : ViewModel() {
+    private val _prefs = MutableStateFlow<UserPreferences?>(null)
+    val prefs = _prefs.asStateFlow()
+    private val _saving = MutableStateFlow(false)
+    val saving = _saving.asStateFlow()
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+
+    fun load() {
+        if (_prefs.value != null) return
+        viewModelScope.launch {
+            when (val r = repository.getPreferences()) {
+                is DataResult.Success -> _prefs.value = r.data
+                is DataResult.Error -> _error.value = r.error.userMessage
+            }
+        }
+    }
+
+    fun save(prefs: UserPreferences, onDone: () -> Unit) {
+        viewModelScope.launch {
+            _saving.value = true
+            when (val r = repository.updatePreferences(prefs)) {
+                is DataResult.Success -> { _prefs.value = r.data; _saving.value = false; onDone() }
+                is DataResult.Error -> { _saving.value = false; _error.value = r.error.userMessage }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProfileEditRoute(
+    kind: String,
+    onBack: () -> Unit,
+    viewModel: ProfileEditViewModel = hiltViewModel()
+) {
+    val prefs by viewModel.prefs.collectAsStateWithLifecycle()
+    val saving by viewModel.saving.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.load() }
+
+    if (prefs == null) {
+        Column(Modifier.fillMaxSize().background(GeoMeNowColors.White), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            CircularProgressIndicator(color = GeoMeNowColors.Teal500)
+        }
+        return
+    }
+    var budget by remember(prefs) { mutableStateOf((prefs?.budget?.max ?: 3000.0).toFloat()) }
+    var mode by remember(prefs) { mutableStateOf(prefs?.transactionModes?.firstOrNull() ?: TransactionMode.RENT) }
+    val areaChoices = listOf(
+        "Near me" to stringResource(R.string.profile_edit_near_me),
+        "Downtown" to stringResource(R.string.profile_edit_downtown),
+        "Quiet neighborhood" to stringResource(R.string.profile_edit_quiet),
+        "Near transit" to stringResource(R.string.profile_edit_transit),
+        "Waterfront" to stringResource(R.string.profile_edit_waterfront)
+    )
+    val interestChoices = listOf(
+        "Family friendly" to stringResource(R.string.profile_edit_family),
+        "Investment" to stringResource(R.string.profile_edit_investment),
+        "Modern living" to stringResource(R.string.profile_edit_modern),
+        "Outdoor lifestyle" to stringResource(R.string.profile_edit_outdoor),
+        "Close to work" to stringResource(R.string.profile_edit_work)
+    )
+    val typeChoices = listOf(
+        "Apartments" to stringResource(R.string.profile_edit_apartments),
+        "Houses" to stringResource(R.string.profile_edit_houses),
+        "Condos" to stringResource(R.string.profile_edit_condos),
+        "Commercial" to stringResource(R.string.profile_edit_commercial),
+        "New Projects" to stringResource(R.string.profile_edit_new_projects)
+    )
+    var areas by remember(prefs) { mutableStateOf(prefs?.preferredAreas?.toSet() ?: emptySet()) }
+    var interests by remember(prefs) { mutableStateOf(prefs?.interests?.toSet() ?: emptySet()) }
+    var types by remember(prefs) { mutableStateOf(prefs?.propertyTypes?.toSet() ?: emptySet()) }
+
+    val title = when (kind) {
+        "budget" -> stringResource(R.string.profile_edit_budget_title)
+        "areas" -> stringResource(R.string.profile_edit_areas_title)
+        "interests" -> stringResource(R.string.profile_edit_interests_title)
+        "property_types" -> stringResource(R.string.profile_edit_types_title)
+        else -> stringResource(R.string.profile_edit_fallback_title)
+    }
+
+    Column(Modifier.fillMaxSize().background(GeoMeNowColors.White).padding(horizontal = 24.dp, vertical = 22.dp)) {
+        Text(title, color = GeoMeNowColors.Neutral900, fontSize = 28.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.profile_edit_subtitle), color = GeoMeNowColors.Neutral600, fontSize = 15.sp)
+        Spacer(Modifier.height(20.dp))
+
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            when (kind) {
+                "budget" -> {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TransactionMode.entries.take(2).forEach { option ->
+                                Surface(
+                                    onClick = { mode = option },
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (mode == option) GeoMeNowColors.Teal500 else GeoMeNowColors.Neutral100
+                                ) { Text(option.name, color = if (mode == option) GeoMeNowColors.White else GeoMeNowColors.Neutral800, modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) }
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Text("$${budget.toInt()}${stringResource(R.string.profile_edit_month)}", color = GeoMeNowColors.Teal700, fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                        Slider(value = budget, onValueChange = { budget = it }, valueRange = 800f..8000f)
+                    }
+                }
+                "areas" -> items(areaChoices) { (value, label) ->
+                    SelectProfileChoice(label, value in areas) { areas = if (value in areas) areas - value else areas + value }
+                }
+                "interests" -> items(interestChoices) { (value, label) ->
+                    SelectProfileChoice(label, value in interests) { interests = if (value in interests) interests - value else interests + value }
+                }
+                "property_types" -> items(typeChoices) { (value, label) ->
+                    SelectProfileChoice(label, value in types) { types = if (value in types) types - value else types + value }
+                }
+                else -> {
+                    item { Text(stringResource(R.string.profile_edit_setting_hint), color = GeoMeNowColors.Neutral600) }
+                }
+            }
+        }
+
+        error?.let { Text(it, color = GeoMeNowColors.Error, modifier = Modifier.padding(bottom = 8.dp)) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f).height(52.dp)) { Text(stringResource(R.string.profile_edit_cancel)) }
+            Button(
+                onClick = {
+                    val old = prefs!!
+                    val next = when (kind) {
+                        "budget" -> old.copy(transactionModes = listOf(mode), budget = BudgetRange(800.0, budget.toDouble(), old.budget?.currency ?: "USD", "month"))
+                        "areas" -> old.copy(preferredAreas = areas.toList())
+                        "interests" -> old.copy(interests = interests.toList())
+                        "property_types" -> old.copy(propertyTypes = types.toList())
+                        else -> old
+                    }
+                    viewModel.save(next, onBack)
+                },
+                enabled = !saving,
+                modifier = Modifier.weight(1f).height(52.dp),
+                shape = RoundedCornerShape(28.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = GeoMeNowColors.Teal500)
+            ) { Text(if (saving) stringResource(R.string.profile_edit_saving) else stringResource(R.string.profile_edit_save), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
+        }
+    }
+}
+
+@Composable
+private fun SelectProfileChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = if (selected) GeoMeNowColors.Teal50 else GeoMeNowColors.White) {
+        Text(label, color = if (selected) GeoMeNowColors.Teal700 else GeoMeNowColors.Neutral900, modifier = Modifier.fillMaxWidth().padding(18.dp), fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+    }
+}

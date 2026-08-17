@@ -1,0 +1,27 @@
+{
+  "_endpoint": "POST /ai/geochat/sessions/{id}/actions",
+  "_http_status": 200,
+  "data": {
+    "action": "show_on_map",
+    "map": {
+      "center": {
+        "lat": 40.71,
+        "lng": -74.0
+      },
+      "pins": [
+        {
+          "property_id": "p_lumina_tower",
+          "lat": 30.016835310200587,
+          "lng": 31.207744093297936,
+          "distance_m": 430
+        },
+        {
+          "property_id": "p_marina_tower",
+          "lat": 30.013937892313532,
+          "lng": 31.20528846617083,
+          "distance_m": 360
+        }
+      ]
+    }
+  }
+}

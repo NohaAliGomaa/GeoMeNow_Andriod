@@ -1,0 +1,151 @@
+{
+  "info": {
+    "name": "GeoMeNow Mock API",
+    "description": "Contract matching Android MockApiService / docs/openapi/geomenow-mock.yaml. Import into Postman or Insomnia. The Android app does not host these URLs — use this collection when the real backend comes online.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://api.geomenow.com/v1" },
+    { "key": "accessToken", "value": "" },
+    { "key": "propertyId", "value": "p_riverside_apartment" },
+    { "key": "conversationId", "value": "c_riverside" },
+    { "key": "viewingId", "value": "v_marina_001" },
+    { "key": "lat", "value": "30.0444" },
+    { "key": "lng", "value": "31.2357" }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Noha Ali\",\n  \"email\": \"noha@example.com\",\n  \"password\": \"Pass1234\",\n  \"accepted_terms\": true\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"noha@example.com\",\n  \"password\": \"Pass1234\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Refresh token",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/auth/token/refresh",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"rt…\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/logout",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refresh_token\": \"rt…\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Me",
+      "item": [
+        { "name": "Get me", "request": { "method": "GET", "url": "{{baseUrl}}/me" } },
+        { "name": "Get preferences", "request": { "method": "GET", "url": "{{baseUrl}}/me/preferences" } },
+        { "name": "Saved properties", "request": { "method": "GET", "url": "{{baseUrl}}/me/saved-properties?limit=20" } },
+        { "name": "Save property", "request": { "method": "PUT", "url": "{{baseUrl}}/me/saved-properties/{{propertyId}}" } },
+        { "name": "Unsave property", "request": { "method": "DELETE", "url": "{{baseUrl}}/me/saved-properties/{{propertyId}}" } }
+      ]
+    },
+    {
+      "name": "Home & properties",
+      "item": [
+        { "name": "Home feed", "request": { "method": "GET", "url": "{{baseUrl}}/home/feed?lat={{lat}}&lng={{lng}}&mode=rent" } },
+        { "name": "Search", "request": { "method": "GET", "url": "{{baseUrl}}/properties/search?q=Giza&sort=best_match&limit=20" } },
+        { "name": "Nearby", "request": { "method": "GET", "url": "{{baseUrl}}/properties/nearby?lat={{lat}}&lng={{lng}}&radius_m=3000" } },
+        { "name": "Property details", "request": { "method": "GET", "url": "{{baseUrl}}/properties/{{propertyId}}?lat={{lat}}&lng={{lng}}" } },
+        { "name": "Preview", "request": { "method": "GET", "url": "{{baseUrl}}/properties/{{propertyId}}/preview" } },
+        { "name": "Nearby POIs", "request": { "method": "GET", "url": "{{baseUrl}}/properties/{{propertyId}}/nearby-pois" } },
+        { "name": "Related", "request": { "method": "GET", "url": "{{baseUrl}}/properties/{{propertyId}}/related" } },
+        { "name": "Viewing availability", "request": { "method": "GET", "url": "{{baseUrl}}/properties/p_marina_tower/viewing-availability" } }
+      ]
+    },
+    {
+      "name": "AR & routing",
+      "item": [
+        { "name": "AR readiness", "request": { "method": "GET", "url": "{{baseUrl}}/ar/readiness?lat={{lat}}&lng={{lng}}" } },
+        { "name": "AR overlays", "request": { "method": "GET", "url": "{{baseUrl}}/ar/properties?session_id=ars_1&lat={{lat}}&lng={{lng}}&radius_m=500" } },
+        { "name": "AR eligibility", "request": { "method": "GET", "url": "{{baseUrl}}/ar/properties/{{propertyId}}/eligibility?lat={{lat}}&lng={{lng}}" } },
+        {
+          "name": "Directions",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/routing/directions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"origin\": { \"lat\": 30.0444, \"lng\": 31.2357 },\n  \"property_id\": \"p_riverside_apartment\",\n  \"mode\": \"walk\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Messages & AI",
+      "item": [
+        { "name": "Conversations", "request": { "method": "GET", "url": "{{baseUrl}}/conversations" } },
+        { "name": "Get conversation", "request": { "method": "GET", "url": "{{baseUrl}}/conversations/{{conversationId}}" } },
+        { "name": "Messages", "request": { "method": "GET", "url": "{{baseUrl}}/conversations/{{conversationId}}/messages" } },
+        { "name": "GeoChat summary", "request": { "method": "GET", "url": "{{baseUrl}}/ai/geochat/summary" } }
+      ]
+    },
+    {
+      "name": "Viewings",
+      "item": [
+        {
+          "name": "Create viewing",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "viewing-demo-1" }
+            ],
+            "url": "{{baseUrl}}/viewings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"property_id\": \"p_marina_tower\",\n  \"slot_start\": \"2026-07-22T10:00:00+04:00\",\n  \"duration_minutes\": 45,\n  \"type\": \"in_person\",\n  \"note\": \"Please show parking and amenities.\"\n}"
+            }
+          }
+        },
+        { "name": "Upcoming", "request": { "method": "GET", "url": "{{baseUrl}}/viewings/upcoming" } },
+        { "name": "Get viewing", "request": { "method": "GET", "url": "{{baseUrl}}/viewings/{{viewingId}}" } }
+      ]
+    }
+  ]
+}
