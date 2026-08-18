@@ -9,6 +9,7 @@ import com.google.ar.core.Earth
 import com.google.ar.core.Session
 import com.google.ar.core.TrackingFailureReason
 import com.google.ar.core.TrackingState
+import com.noha.geoar.core.R
 import com.noha.geoar.core.ar.GeoArPose
 import com.noha.geoar.core.ar.GeoArStatus
 import com.noha.geoar.core.model.AngleMath
@@ -633,20 +634,20 @@ internal class NavigationArRenderer(
                     status = if (accuracyGood) GeoArStatus.TRACKING else GeoArStatus.LOCALIZING,
                     message = when {
                         command.mode == ArExperienceMode.DISCOVERY && drawnCount > 0 ->
-                            "$drawnCount in view — tap a property"
+                            context.getString(R.string.ar_in_view, drawnCount)
                         command.mode == ArExperienceMode.DISCOVERY &&
                             cardsInRadius.isNotEmpty() ->
-                            "${cardsInRadius.size} in ${config.arCardRadiusMeters.toInt()}m — look around"
+                            context.getString(R.string.ar_in_radius, cardsInRadius.size, config.arCardRadiusMeters.toInt())
                         command.mode == ArExperienceMode.DISCOVERY &&
                             command.nearbyCards.isNotEmpty() ->
-                            "${command.nearbyCards.size} on radar — move closer for AR cards"
+                            context.getString(R.string.ar_on_radar, command.nearbyCards.size)
                         command.mode == ArExperienceMode.DISCOVERY ->
-                            "No properties within range"
+                            context.getString(R.string.ar_no_properties_in_range)
                         hasArrived && cardVisible ->
-                            "You have arrived! Property card is anchored."
-                        hasArrived -> "Arrived — improving accuracy for anchor…"
-                        showArrow -> "Follow the arrow to ${command.distanceRemainingMeters.toInt()} m"
-                        else -> "Improving GPS accuracy…"
+                            context.getString(R.string.ar_arrived_anchored)
+                        hasArrived -> context.getString(R.string.ar_arrived_improving)
+                        showArrow -> context.getString(R.string.ar_follow_arrow, command.distanceRemainingMeters.toInt())
+                        else -> context.getString(R.string.ar_improving_gps)
                     },
                     pose = pose,
                     destination = destination,

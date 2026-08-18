@@ -1,6 +1,5 @@
 package com.noha.geomenow.presentation.home
 
-import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -76,6 +75,7 @@ import com.noha.geoarlearning.domain.geomenow.model.property.PropertyType
 import com.noha.geoarlearning.domain.geomenow.model.user.TransactionMode
 import com.noha.geomenow.designsystem.component.GeoFilterChip
 import com.noha.geomenow.designsystem.component.GeoPrimaryButton
+import com.noha.geomenow.designsystem.component.GeoPullToRefresh
 import com.noha.geomenow.designsystem.component.GeoSearchField
 import com.noha.geomenow.designsystem.component.GeoStatusChip
 import com.noha.geomenow.designsystem.icon.GeoIcons
@@ -86,6 +86,8 @@ import com.noha.geomenow.designsystem.theme.GeoMeNowSpacing
 import com.noha.geomenow.designsystem.theme.GeoMeNowTheme
 import com.noha.geomenow.designsystem.theme.GeoMeNowType
 import com.noha.geomenow.data.session.resolveGeoMeNowCoordinates
+import com.noha.geomenow.presentation.common.PropertyImageResolver
+import coil.compose.AsyncImage
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -104,7 +106,7 @@ fun HomeRoute(
 
     val context = LocalContext.current
     LaunchedEffect(Unit) {
-        val coordinates = resolveGeoMeNowCoordinates(context)
+        val coordinates = resolveGeoMeNowCoordinates(context) ?: return@LaunchedEffect
         viewModel.load(lat = coordinates.latitude, lng = coordinates.longitude)
     }
 
@@ -139,10 +141,16 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val scroll = rememberScrollState()
+    val isSearching = state.searchQuery.isNotBlank()
+    val hasContent = state.feed != null || state.nearbyProperties.isNotEmpty()
+    GeoPullToRefresh(
+        isRefreshing = state.isLoading && hasContent,
+        onRefresh = onRetry,
+        modifier = modifier.background(MaterialTheme.colorScheme.background)
+    ) {
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .verticalScroll(scroll)
             .padding(horizontal = GeoMeNowSpacing.Sp4, vertical = GeoMeNowSpacing.Sp3),
         verticalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp4)
@@ -160,30 +168,33 @@ fun HomeScreen(
         )
 
         when {
-            state.isLoading -> HomeLoading()
+            state.isLoading && !hasContent -> HomeLoading()
             state.errorMessage != null -> HomeError(
                 message = state.errorMessage,
                 onRetry = onRetry
             )
             state.feed == null && state.nearbyProperties.isEmpty() -> HomeEmpty(onOpenExplore)
             else -> {
-                state.feed?.arLaunch?.let {
-                    ArLaunchCard(card = it, onOpenArView = onOpenArView)
-                }
-                state.feed?.aiCard?.let {
-                    AiAssistantCard(
-                        card = it,
-                        onOpenAiAssistant = onOpenAiAssistant
+                if (!isSearching) {
+                    state.feed?.arLaunch?.let {
+                        ArLaunchCard(card = it, onOpenArView = onOpenArView)
+                    }
+                    state.feed?.aiCard?.let {
+                        AiAssistantCard(
+                            card = it,
+                            onOpenAiAssistant = onOpenAiAssistant
+                        )
+                    }
+                    PreferenceChips(chips = state.feed?.preferenceChips.orEmpty())
+                    ContinueExploringSection(
+                        properties = state.nearbyProperties.take(2),
+                        onOpenProperty = onOpenProperty,
+                        onOpenSaved = onOpenArHistory
                     )
                 }
-                PreferenceChips(chips = state.feed?.preferenceChips.orEmpty())
-                ContinueExploringSection(
-                    properties = state.nearbyProperties.take(2),
-                    onOpenProperty = onOpenProperty,
-                    onOpenSaved = onOpenArHistory
-                )
                 NearbyPropertiesSection(
                     properties = state.nearbyProperties,
+                    radiusKm = state.nearbyRadiusKm,
                     onOpenExplore = onOpenExplore,
                     onOpenProperty = onOpenProperty,
                     onOpenPropertyAr = onOpenPropertyAr
@@ -191,6 +202,7 @@ fun HomeScreen(
             }
         }
         Spacer(modifier = Modifier.height(GeoMeNowSpacing.Sp6))
+    }
     }
 }
 
@@ -219,6 +231,8 @@ private fun HomeHeader(gpsActive: Boolean) {
 
 @Composable
 private fun HomeHeroCopy(feed: HomeFeed?) {
+    val context = LocalContext.current
+    val session = remember(context) { GeoMeNowSession(context) }
     Column(verticalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp1)) {
         val greeting = feed?.greeting
         if (greeting != null) {
@@ -233,7 +247,7 @@ private fun HomeHeroCopy(feed: HomeFeed?) {
                 text = stringResource(
                     R.string.home_greeting,
                     timeOfDay,
-                    greeting.displayName
+                    session.userName?.takeIf { it.isNotBlank() } ?: greeting.displayName
                 ),
                 style = GeoMeNowType.Caption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -565,7 +579,7 @@ private fun ContinuePropertyCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = priceLabel(property.price),
+                    text = priceLabel(property.price, property.priceLabel),
                     style = GeoMeNowType.HeadingS,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -584,13 +598,25 @@ private fun ContinuePropertyCard(
 @Composable
 private fun NearbyPropertiesSection(
     properties: List<PropertySummary>,
+    radiusKm: Double?,
     onOpenExplore: () -> Unit,
     onOpenProperty: (String) -> Unit,
     onOpenPropertyAr: (String) -> Unit
 ) {
+    // The server reports an unlimited discovery radius as 0, in which case the list
+    // spans any distance and must not claim a fixed range.
+    val subtitle = if (radiusKm != null && radiusKm > 0.0) {
+        stringResource(
+            R.string.home_nearby_subtitle,
+            properties.size,
+            oneDecimal(radiusKm * 1000.0 / 1609.34)
+        )
+    } else {
+        stringResource(R.string.home_nearby_subtitle_nearest, properties.size)
+    }
     SectionHeader(
         titleRes = R.string.home_nearby_properties,
-        subtitle = stringResource(R.string.home_nearby_subtitle, properties.size),
+        subtitle = subtitle,
         actionRes = R.string.home_view_all,
         onAction = onOpenExplore
     )
@@ -610,8 +636,8 @@ private fun NearbyPropertiesSection(
 private fun MiniMapPreview() {
     val context = LocalContext.current
     val session = remember(context) { GeoMeNowSession(context) }
-    val userLat = session.locationLatitude ?: 30.0131
-    val userLng = session.locationLongitude ?: 31.2089
+    val userLat = session.locationLatitude ?: return
+    val userLng = session.locationLongitude ?: return
     val user = LatLng(userLat, userLng)
     val cameraPositionState = rememberCameraPositionState {
         position = com.google.android.gms.maps.model.CameraPosition.fromLatLngZoom(user, 13.2f)
@@ -713,7 +739,7 @@ private fun NearbyPropertyRow(
                     )
                 }
                 Text(
-                    text = priceLabel(property.price),
+                    text = priceLabel(property.price, property.priceLabel),
                     style = GeoMeNowType.HeadingS,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -776,15 +802,30 @@ private fun PropertyImage(
     property: PropertySummary,
     modifier: Modifier = Modifier
 ) {
-    Image(
-        painter = painterResource(property.thumbnailRes()),
-        contentDescription = stringResource(
-            R.string.home_property_image_content_description,
-            property.title
-        ),
-        modifier = modifier,
-        contentScale = ContentScale.Crop
-    )
+    val networkUrl = PropertyImageResolver.networkUrlOrNull(property.thumbnailUrl)
+    if (networkUrl != null) {
+        AsyncImage(
+            model = networkUrl,
+            contentDescription = stringResource(
+                R.string.home_property_image_content_description,
+                property.title
+            ),
+            modifier = modifier,
+            contentScale = ContentScale.Crop,
+            fallback = painterResource(PropertyImageResolver.drawableResFor(property)),
+            error = painterResource(PropertyImageResolver.drawableResFor(property))
+        )
+    } else {
+        Image(
+            painter = painterResource(PropertyImageResolver.drawableResFor(property)),
+            contentDescription = stringResource(
+                R.string.home_property_image_content_description,
+                property.title
+            ),
+            modifier = modifier,
+            contentScale = ContentScale.Crop
+        )
+    }
 }
 
 @Composable
@@ -900,15 +941,6 @@ private fun HomeEmpty(onOpenExplore: () -> Unit) {
     }
 }
 
-@DrawableRes
-private fun PropertySummary.thumbnailRes(): Int = when {
-    id.contains("riverside", ignoreCase = true) -> R.drawable.property_riverside
-    id.contains("garden", ignoreCase = true) -> R.drawable.property_garden_loft
-    id.contains("maple", ignoreCase = true) -> R.drawable.property_maple
-    propertyType == PropertyType.LOFT -> R.drawable.property_garden_loft
-    propertyType == PropertyType.CONDO -> R.drawable.property_maple
-    else -> R.drawable.property_riverside
-}
 
 @Composable
 private fun preferenceChipLabel(chip: PreferenceChip): String = when (chip.id.lowercase(Locale.US)) {
@@ -925,9 +957,24 @@ private fun homeBadgeLabel(badge: String): String = when (badge.lowercase(Locale
 }
 
 @Composable
-private fun priceLabel(price: Money): String {
+private fun priceLabel(price: Money, apiPriceLabel: String? = null): String {
+    if (!apiPriceLabel.isNullOrBlank()) return apiPriceLabel
     val amount = NumberFormat.getIntegerInstance(Locale.US).format(price.amount.toLong())
-    return stringResource(R.string.home_price_per_month, amount)
+    val symbol = when (price.currency.uppercase(Locale.US)) {
+        "USD" -> "$"
+        "SAR" -> "SAR "
+        "AED" -> "AED "
+        "EUR" -> "€"
+        "GBP" -> "£"
+        else -> if (price.currency.isNotBlank()) "${price.currency} " else "$"
+    }
+    val periodSuffix = when (price.period?.lowercase(Locale.US)) {
+        "month" -> "/" + stringResource(R.string.home_price_period_month)
+        "year" -> "/" + stringResource(R.string.home_price_period_year)
+        "week" -> "/" + stringResource(R.string.home_price_period_week)
+        else -> ""
+    }
+    return "$symbol$amount$periodSuffix"
 }
 
 private fun oneDecimal(value: Double): String = String.format(Locale.US, "%.1f", value)

@@ -103,7 +103,12 @@ class ScheduleViewingViewModel @Inject constructor(
                 getPropertyDetail(GetPropertyDetailParams(propertyId = propertyId))
             }
             val availabilityDeferred = async {
-                getViewingAvailability(GetViewingAvailabilityParams(propertyId = propertyId))
+                getViewingAvailability(
+                    GetViewingAvailabilityParams(
+                        propertyId = propertyId,
+                        durationMinutes = _uiState.value.durationMinutes
+                    )
+                )
             }
             val suggestionDeferred = async {
                 getViewingNoteSuggestion(ViewingNoteSuggestionRequest(propertyId = propertyId))
@@ -123,7 +128,6 @@ class ScheduleViewingViewModel @Inject constructor(
                 ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
             // The calendar always opens on the device's current month.
-            // Mock availability is shifted forward when its fixture is stale.
             val today = LocalDate.now()
             val month = YearMonth.from(today)
             val defaultDuration = availability?.durationsMinutes
@@ -166,6 +170,9 @@ class ScheduleViewingViewModel @Inject constructor(
                 selectedSlotStart = null
             )
         }
+        if (day.slots.isEmpty()) {
+            refreshAvailability(date)
+        }
     }
 
     fun onSlotSelected(slotStart: String) {
@@ -173,7 +180,14 @@ class ScheduleViewingViewModel @Inject constructor(
     }
 
     fun onDurationSelected(minutes: Int) {
-        _uiState.update { it.copy(durationMinutes = minutes) }
+        _uiState.update {
+            it.copy(
+                durationMinutes = minutes,
+                selectedSlotStart = null
+            )
+        }
+        val date = _uiState.value.selectedDate ?: return
+        refreshAvailability(date)
     }
 
     fun onViewingTypeSelected(type: ViewingType) {
@@ -203,6 +217,9 @@ class ScheduleViewingViewModel @Inject constructor(
     fun confirmViewing(onSuccess: (viewingId: String) -> Unit) {
         val state = _uiState.value
         val slotStart = state.selectedSlotStart ?: return
+        val slotAgentId = state.slotsForSelectedDate
+            .firstOrNull { it.start == slotStart }
+            ?.agentId
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmitting = true, submitError = null) }
             val result = createViewing(
@@ -212,7 +229,7 @@ class ScheduleViewingViewModel @Inject constructor(
                     durationMinutes = state.durationMinutes,
                     type = state.viewingType,
                     note = state.note.takeIf { it.isNotBlank() },
-                    agentId = state.agent?.id
+                    agentId = slotAgentId ?: state.agent?.id
                 )
             )
             when (result) {
@@ -233,6 +250,72 @@ class ScheduleViewingViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun refreshAvailability(date: LocalDate) {
+        viewModelScope.launch {
+            val duration = _uiState.value.durationMinutes
+            when (
+                val result = getViewingAvailability(
+                    GetViewingAvailabilityParams(
+                        propertyId = propertyId,
+                        from = date.toString(),
+                        durationMinutes = duration
+                    )
+                )
+            ) {
+                is DataResult.Success -> {
+                    val current = _uiState.value.availability
+                    val merged = if (current == null) {
+                        result.data
+                    } else {
+                        mergeAvailability(current, date.toString(), result.data)
+                    }
+                    _uiState.update {
+                        it.copy(
+                            availability = merged,
+                            submitError = null,
+                            errorMessage = null
+                        )
+                    }
+                }
+                is DataResult.Error -> {
+                    _uiState.update {
+                        it.copy(errorMessage = result.error.userMessage)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun mergeAvailability(
+        current: ViewingAvailability,
+        date: String,
+        incoming: ViewingAvailability
+    ): ViewingAvailability {
+        val slots = incoming.days.firstOrNull { it.date == date }?.slots.orEmpty()
+        val days = current.days.map { day ->
+            if (day.date == date) day.copy(slots = slots) else day
+        }.let { existing ->
+            if (existing.any { it.date == date }) {
+                existing
+            } else {
+                existing + com.noha.geoarlearning.domain.geomenow.model.viewing.ViewingDayAvailability(
+                    date = date,
+                    status = if (slots.any { it.available }) {
+                        DayAvailabilityStatus.AVAILABLE
+                    } else {
+                        DayAvailabilityStatus.UNAVAILABLE
+                    },
+                    slots = slots
+                )
+            }
+        }
+        return current.copy(
+            days = days,
+            durationsMinutes = incoming.durationsMinutes.ifEmpty { current.durationsMinutes },
+            agent = incoming.agent ?: current.agent
+        )
     }
 
     companion object {

@@ -1,7 +1,0 @@
-{
-  "error": {
-    "code": "business_rule",
-    "message": "Camera permission is required to start an AR session."
-  },
-  "_http_status": 422
-}

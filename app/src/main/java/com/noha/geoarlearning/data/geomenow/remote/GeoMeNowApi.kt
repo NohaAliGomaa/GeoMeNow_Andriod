@@ -16,6 +16,7 @@ import com.noha.geoarlearning.domain.geomenow.model.ar.ArOverlaysResult
 import com.noha.geoarlearning.domain.geomenow.model.ar.ArReadiness
 import com.noha.geoarlearning.domain.geomenow.model.ar.ArSession
 import com.noha.geoarlearning.domain.geomenow.model.ar.CreateArSessionRequest
+import com.noha.geoarlearning.domain.geomenow.model.ar.EndArSessionRequest
 import com.noha.geoarlearning.domain.geomenow.model.ar.VpsScanProgress
 import com.noha.geoarlearning.domain.geomenow.model.ar.VpsScanRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.AuthTokens
@@ -45,13 +46,19 @@ import com.noha.geoarlearning.domain.geomenow.model.messaging.Message
 import com.noha.geoarlearning.domain.geomenow.model.messaging.MessageAttachment
 import com.noha.geoarlearning.domain.geomenow.model.messaging.SendMessageRequest
 import com.noha.geoarlearning.domain.geomenow.model.notification.AppNotification
+import com.noha.geoarlearning.domain.geomenow.model.notification.NotificationUnreadCount
+import com.noha.geoarlearning.domain.geomenow.model.notification.RegisterDeviceTokenRequest
+import com.noha.geoarlearning.domain.geomenow.model.notification.UnregisterDeviceTokenRequest
 import com.noha.geoarlearning.domain.geomenow.model.property.MatchCount
 import com.noha.geoarlearning.domain.geomenow.model.property.NearbyPropertiesResult
 import com.noha.geoarlearning.domain.geomenow.model.property.NeighborhoodPoi
+import com.noha.geoarlearning.domain.geomenow.model.property.DiscoverySettings
+import com.noha.geoarlearning.domain.geomenow.model.property.AreaOption
 import com.noha.geoarlearning.domain.geomenow.model.property.Property
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertyPreview
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertyShareLink
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
+import com.noha.geoarlearning.domain.geomenow.model.property.PropertyTypeOption
 import com.noha.geoarlearning.domain.geomenow.model.routing.DirectionsRequest
 import com.noha.geoarlearning.domain.geomenow.model.routing.NavigationRoute
 import com.noha.geoarlearning.domain.geomenow.model.routing.TravelEstimate
@@ -76,9 +83,7 @@ import com.noha.geoarlearning.domain.geomenow.model.viewing.ViewingAvailability
 /**
  * Backend contract for GeoMeNow.
  *
- * Implemented by [com.noha.geoarlearning.data.geomenow.remote.mock.MockApiService] today.
- * A future Retrofit implementation can satisfy the same interface so repositories
- * stay unchanged.
+ * Production implementation: [com.noha.geoarlearning.data.geomenow.datasource.BaangolDataSource].
  */
 interface GeoMeNowApi {
 
@@ -94,7 +99,12 @@ interface GeoMeNowApi {
     // Me / profile
     suspend fun getMe(): ApiResult<User>
     suspend fun updateMe(request: UpdateUserRequest): ApiResult<User>
-    suspend fun uploadAvatar(fileName: String): ApiResult<AvatarUploadResult>
+    suspend fun uploadAvatar(
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String?
+    ): ApiResult<User>
+    suspend fun removeAvatar(): ApiResult<User>
     suspend fun getPreferences(): ApiResult<UserPreferences>
     suspend fun updatePreferences(preferences: UserPreferences): ApiResult<UserPreferences>
     suspend fun postDevicePermissions(permissions: DevicePermissions): ApiResult<Unit>
@@ -109,15 +119,27 @@ interface GeoMeNowApi {
     suspend fun getHomeFeed(lat: Double, lng: Double, mode: String? = null): ApiResult<HomeFeed>
 
     // Properties
+    suspend fun getDiscoverySettings(): ApiResult<DiscoverySettings>
+    suspend fun getPropertyTypes(): ApiResult<List<PropertyTypeOption>>
+    suspend fun getAreas(): ApiResult<List<AreaOption>>
     suspend fun searchProperties(filter: SearchFilter, cursor: String? = null, limit: Int = 20): ApiResult<PaginatedResponse<PropertySummary>>
     suspend fun getNearbyProperties(lat: Double, lng: Double, radiusMeters: Int = 3000, limit: Int = 20): ApiResult<NearbyPropertiesResult>
-    suspend fun getMatchCount(lat: Double? = null, lng: Double? = null): ApiResult<MatchCount>
+    suspend fun getMatchCount(
+        lat: Double? = null,
+        lng: Double? = null,
+        filter: SearchFilter? = null
+    ): ApiResult<MatchCount>
     suspend fun getProperty(propertyId: String, lat: Double? = null, lng: Double? = null): ApiResult<Property>
     suspend fun getPropertyPreview(propertyId: String, lat: Double? = null, lng: Double? = null): ApiResult<PropertyPreview>
     suspend fun getNearbyPois(propertyId: String): ApiResult<List<NeighborhoodPoi>>
     suspend fun getRelatedProperties(propertyId: String, cursor: String? = null, limit: Int = 10): ApiResult<PaginatedResponse<PropertySummary>>
     suspend fun createShareLink(propertyId: String): ApiResult<PropertyShareLink>
-    suspend fun getViewingAvailability(propertyId: String, from: String? = null, to: String? = null): ApiResult<ViewingAvailability>
+    suspend fun getViewingAvailability(
+        propertyId: String,
+        from: String? = null,
+        to: String? = null,
+        durationMinutes: Int? = null
+    ): ApiResult<ViewingAvailability>
 
     // Searches
     suspend fun getRecentSearches(): ApiResult<List<RecentSearch>>
@@ -128,6 +150,7 @@ interface GeoMeNowApi {
     // AR
     suspend fun getArReadiness(lat: Double, lng: Double): ApiResult<ArReadiness>
     suspend fun createArSession(request: CreateArSessionRequest): ApiResult<ArSession>
+    suspend fun endArSession(sessionId: String, request: EndArSessionRequest): ApiResult<ArSession>
     suspend fun getArProperties(sessionId: String, lat: Double, lng: Double, radiusMeters: Int = 500): ApiResult<ArOverlaysResult>
     suspend fun getArEligibility(propertyId: String, lat: Double, lng: Double): ApiResult<ArEligibility>
     suspend fun postVpsScan(request: VpsScanRequest): ApiResult<VpsScanProgress>
@@ -142,7 +165,12 @@ interface GeoMeNowApi {
     suspend fun createConversation(request: CreateConversationRequest): ApiResult<Conversation>
     suspend fun getMessages(conversationId: String, cursor: String? = null): ApiResult<PaginatedResponse<Message>>
     suspend fun sendMessage(conversationId: String, request: SendMessageRequest): ApiResult<Message>
-    suspend fun uploadAttachment(conversationId: String, fileName: String): ApiResult<MessageAttachment>
+    suspend fun uploadAttachment(
+        conversationId: String,
+        fileName: String,
+        bytes: ByteArray? = null,
+        mimeType: String? = null
+    ): ApiResult<MessageAttachment>
     suspend fun markConversationRead(conversationId: String, request: MarkReadRequest): ApiResult<Unit>
 
     // AI
@@ -167,4 +195,9 @@ interface GeoMeNowApi {
     suspend fun getOnboardingContent(): ApiResult<OnboardingContent>
     suspend fun createSupportTicket(request: SupportTicketRequest): ApiResult<SupportTicket>
     suspend fun getNotifications(cursor: String? = null): ApiResult<PaginatedResponse<AppNotification>>
+    suspend fun getNotificationUnreadCount(): ApiResult<NotificationUnreadCount>
+    suspend fun markAllNotificationsRead(): ApiResult<Unit>
+    suspend fun markNotificationRead(notificationId: String): ApiResult<Unit>
+    suspend fun registerDeviceToken(request: RegisterDeviceTokenRequest): ApiResult<Unit>
+    suspend fun unregisterDeviceToken(request: UnregisterDeviceTokenRequest): ApiResult<Unit>
 }

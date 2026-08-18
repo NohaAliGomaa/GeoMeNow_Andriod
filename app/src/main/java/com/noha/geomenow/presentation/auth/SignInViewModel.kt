@@ -90,7 +90,7 @@ class SignInViewModel @Inject constructor(
                 val result = oauthUseCase(
                     OAuthParams(
                         provider = provider,
-                        request = OAuthRequest(idToken = "mock_${provider.name.lowercase()}_token")
+                        request = OAuthRequest(idToken = "")
                     )
                 )
                 when (result) {

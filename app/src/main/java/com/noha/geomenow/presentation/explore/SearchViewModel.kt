@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.noha.geoarlearning.domain.geomenow.model.common.PaginationMeta
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
+import com.noha.geoarlearning.domain.geomenow.model.property.AreaOption
+import com.noha.geoarlearning.domain.geomenow.model.property.PropertyTypeOption
 import com.noha.geoarlearning.domain.geomenow.model.search.SearchFilter
 import com.noha.geoarlearning.domain.geomenow.model.search.PropertySort
 import com.noha.geoarlearning.domain.geomenow.repository.UserRepository
 import com.noha.geoarlearning.domain.geomenow.repository.SearchRepository
+import com.noha.geoarlearning.domain.geomenow.repository.PropertyRepository
 import com.noha.geoarlearning.domain.geomenow.result.DataResult
 import com.noha.geomenow.domain.usecase.property.SearchPropertiesParams
 import com.noha.geomenow.domain.usecase.property.SearchPropertiesUseCase
@@ -30,11 +33,14 @@ data class SearchUiState(
     val propertyTypes: Set<String> = emptySet(),
     val priceMax: Double? = null,
     val bedsMin: Int? = null,
+    val selectedAreaId: String? = null,
     val radiusMeters: Int = 500,
     val sort: PropertySort = PropertySort.BEST_MATCH,
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val properties: List<PropertySummary> = emptyList(),
+    val propertyTypeOptions: List<PropertyTypeOption> = emptyList(),
+    val areaOptions: List<AreaOption> = emptyList(),
     val meta: PaginationMeta = PaginationMeta(),
     val errorMessage: String? = null,
     val recentSearches: List<String> = emptyList(),
@@ -47,6 +53,7 @@ data class SearchUiState(
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val searchProperties: SearchPropertiesUseCase,
+    private val propertyRepository: PropertyRepository,
     private val userRepository: UserRepository,
     private val searchRepository: SearchRepository,
     @param:ApplicationContext private val appContext: Context
@@ -61,7 +68,22 @@ class SearchViewModel @Inject constructor(
 
     init {
         loadHistory()
+        loadFilterOptions()
         search(reset = true)
+    }
+
+    private fun loadFilterOptions() {
+        viewModelScope.launch {
+            val types = propertyRepository.getPropertyTypes()
+            val areas = propertyRepository.getAreas()
+            _uiState.update {
+                it.copy(
+                    propertyTypeOptions =
+                        (types as? DataResult.Success)?.data ?: it.propertyTypeOptions,
+                    areaOptions = (areas as? DataResult.Success)?.data ?: it.areaOptions
+                )
+            }
+        }
     }
 
     private fun loadHistory() {
@@ -90,10 +112,20 @@ class SearchViewModel @Inject constructor(
         propertyTypes: Set<String>,
         priceMax: Double?,
         bedsMin: Int?,
+        areaId: String?,
         radiusMeters: Int,
         sort: PropertySort
     ) {
-        _uiState.update { it.copy(propertyTypes = propertyTypes, priceMax = priceMax, bedsMin = bedsMin, radiusMeters = radiusMeters, sort = sort) }
+        _uiState.update {
+            it.copy(
+                propertyTypes = propertyTypes,
+                priceMax = priceMax,
+                bedsMin = bedsMin,
+                selectedAreaId = areaId,
+                radiusMeters = radiusMeters,
+                sort = sort
+            )
+        }
         search(reset = true)
     }
 
@@ -130,6 +162,7 @@ class SearchViewModel @Inject constructor(
                 propertyTypes = emptySet(),
                 priceMax = null,
                 bedsMin = null,
+                selectedAreaId = null,
                 radiusMeters = 500,
                 sort = PropertySort.BEST_MATCH
             )
@@ -159,6 +192,16 @@ class SearchViewModel @Inject constructor(
             }
 
             val coordinates = resolveGeoMeNowCoordinates(appContext)
+            if (coordinates == null) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isLoadingMore = false,
+                        errorMessage = "Current location is unavailable."
+                    )
+                }
+                return@launch
+            }
             val result = searchProperties(
                 SearchPropertiesParams(
                     filter = SearchFilter(
@@ -168,6 +211,7 @@ class SearchViewModel @Inject constructor(
                         types = current.propertyTypes.toList(),
                         priceMax = current.priceMax,
                         bedsMin = current.bedsMin,
+                        area = current.selectedAreaId,
                         radiusMeters = current.radiusMeters,
                         sort = current.sort
                     ),

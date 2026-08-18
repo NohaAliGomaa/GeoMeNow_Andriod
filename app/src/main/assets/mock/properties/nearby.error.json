@@ -1,7 +1,0 @@
-{
-  "error": {
-    "code": "validation_error",
-    "message": "lat and lng are required."
-  },
-  "_http_status": 400
-}

@@ -1,7 +1,0 @@
-{
-  "error": {
-    "code": "internal_error",
-    "message": "Unable to load onboarding content."
-  },
-  "_http_status": 500
-}

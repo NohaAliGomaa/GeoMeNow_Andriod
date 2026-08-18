@@ -42,6 +42,7 @@ fun NavGraphBuilder.stackAndModalGraph(navController: NavHostController) {
             onBack = { navController.popBackStack() },
             onBackToAr = { navController.navigateToPropertyAr(propertyId) },
             onNavigate = { id -> navController.navigate(GeoMeNowRoutes.propertyNavigation(id)) },
+            onOpenProperty = { id -> navController.navigate(GeoMeNowRoutes.propertyDetails(id)) },
             onContactAgent = {
                 navController.navigateToAgentChat(conversationIdForProperty(propertyId))
             },

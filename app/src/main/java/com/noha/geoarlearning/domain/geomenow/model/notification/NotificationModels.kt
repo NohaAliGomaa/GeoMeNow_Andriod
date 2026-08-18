@@ -21,3 +21,17 @@ data class AppNotification(
     val viewingId: String? = null,
     val propertyId: String? = null
 )
+
+data class NotificationUnreadCount(
+    val count: Int
+)
+
+data class RegisterDeviceTokenRequest(
+    val token: String,
+    val platform: String,
+    val deviceName: String? = null
+)
+
+data class UnregisterDeviceTokenRequest(
+    val token: String
+)

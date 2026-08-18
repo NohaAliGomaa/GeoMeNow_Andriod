@@ -64,7 +64,7 @@ class ArDiscoveryViewModel @Inject constructor(
     val properties: StateFlow<List<PropertySummary>> = _properties.asStateFlow()
     fun load() {
         viewModelScope.launch {
-            val coordinates = resolveGeoMeNowCoordinates(appContext)
+            val coordinates = resolveGeoMeNowCoordinates(appContext) ?: return@launch
             when (val r = nearby(GetNearbyPropertiesParams(coordinates.latitude, coordinates.longitude, 500, 20))) {
                 is DataResult.Success -> _properties.value = r.data.properties
                 is DataResult.Error -> Unit

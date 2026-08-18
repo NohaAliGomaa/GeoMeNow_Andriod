@@ -1,7 +1,6 @@
 package com.noha.geoarlearning.data.geomenow.mapper
 
 import com.noha.geoarlearning.data.geomenow.remote.ApiResult
-import com.noha.geoarlearning.data.geomenow.remote.mock.MockAssetNotFoundException
 import com.noha.geoarlearning.domain.geomenow.result.DataError
 import com.noha.geoarlearning.domain.geomenow.result.DataResult
 import java.io.IOException
@@ -21,13 +20,6 @@ object DataResultMapper {
     suspend fun <T> safeCall(block: suspend () -> ApiResult<T>): DataResult<T> {
         return try {
             fromApi(block())
-        } catch (error: MockAssetNotFoundException) {
-            DataResult.Error(
-                DataError.Network(
-                    message = "Unable to load data. Please try again.",
-                    cause = error
-                )
-            )
         } catch (error: IOException) {
             DataResult.Error(
                 DataError.Network(

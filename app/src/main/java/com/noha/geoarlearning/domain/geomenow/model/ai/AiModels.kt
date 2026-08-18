@@ -1,6 +1,7 @@
 package com.noha.geoarlearning.domain.geomenow.model.ai
 
 import com.noha.geoarlearning.domain.geomenow.model.common.GeoLocation
+import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
 
 enum class AiJobStatus {
     ANALYZING,
@@ -47,7 +48,8 @@ data class GeoChatMessage(
     val sender: String,
     val text: String,
     val createdAt: String,
-    val links: List<GeoChatMessageLink> = emptyList()
+    val links: List<GeoChatMessageLink> = emptyList(),
+    val properties: List<PropertySummary> = emptyList()
 )
 
 data class GeoChatSendAccepted(

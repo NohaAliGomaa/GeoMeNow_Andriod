@@ -8,12 +8,14 @@ import com.noha.geoarlearning.data.repository.CompassRepository
 import com.noha.geoarlearning.data.repository.LocationRepository
 import com.noha.geoarlearning.data.repository.MapNavigationRepository
 import com.noha.geoarlearning.data.repository.RouteRepository
+import com.noha.geoarlearning.domain.geomenow.repository.ArExperienceRepository
 import com.noha.geoarlearning.domain.geomenow.repository.PropertyRepository
 
 class PropertyArViewModelFactory(
     private val appContext: android.content.Context,
     private val locationRepository: LocationRepository,
     private val propertyRepository: PropertyRepository,
+    private val arExperienceRepository: ArExperienceRepository,
     private val arRepository: ARRepository,
     private val routeRepository: RouteRepository,
     private val mapNavigationRepository: MapNavigationRepository,
@@ -26,6 +28,7 @@ class PropertyArViewModelFactory(
                 appContext = appContext,
                 locationRepository = locationRepository,
                 propertyRepository = propertyRepository,
+                arExperienceRepository = arExperienceRepository,
                 arRepository = arRepository,
                 routeRepository = routeRepository,
                 mapNavigationRepository = mapNavigationRepository,
@@ -41,6 +44,7 @@ class PropertyArViewModelFactory(
                 appContext = appContainer.applicationContext,
                 locationRepository = appContainer.locationRepository,
                 propertyRepository = appContainer.geoMeNow.propertyRepository,
+                arExperienceRepository = appContainer.geoMeNow.arExperienceRepository,
                 arRepository = appContainer.createArRepository(),
                 routeRepository = appContainer.routeRepository,
                 mapNavigationRepository = appContainer.mapNavigationRepository,

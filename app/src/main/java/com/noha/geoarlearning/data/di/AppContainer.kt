@@ -17,7 +17,7 @@ import com.noha.geoarlearning.data.repository.RouteRepository
 /**
  * Manual composition root.
  *
- * - GeoMeNow graph: [geoMeNow] (mock JSON today → Retrofit later)
+ * - GeoMeNow graph: [geoMeNow] (live Baangol API)
  */
 class AppContainer(context: Context) {
 

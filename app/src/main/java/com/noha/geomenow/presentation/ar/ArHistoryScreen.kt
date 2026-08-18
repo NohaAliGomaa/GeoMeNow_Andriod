@@ -37,6 +37,7 @@ import com.noha.geomenow.designsystem.component.GeoErrorState
 import com.noha.geomenow.designsystem.component.GeoIconButton
 import com.noha.geomenow.designsystem.component.GeoIconButtonVariant
 import com.noha.geomenow.designsystem.component.GeoLoadingState
+import com.noha.geomenow.designsystem.component.GeoPullToRefresh
 import com.noha.geomenow.designsystem.icon.GeoIcons
 import com.noha.geomenow.designsystem.theme.GeoMeNowShapes
 import com.noha.geomenow.designsystem.theme.GeoMeNowSpacing
@@ -132,9 +133,16 @@ fun ArHistoryScreen(
             )
         }
 
+        GeoPullToRefresh(
+            isRefreshing = state.isLoading && state.items.isNotEmpty(),
+            onRefresh = onRetry,
+            modifier = Modifier.weight(1f)
+        ) {
         when {
-            state.isLoading -> GeoLoadingState(message = stringResource(R.string.ar_history_loading))
-            state.errorMessage != null -> GeoErrorState(message = state.errorMessage, onRetry = onRetry)
+            state.isLoading && state.items.isEmpty() && state.errorMessage == null ->
+                GeoLoadingState(message = stringResource(R.string.ar_history_loading))
+            state.errorMessage != null && state.items.isEmpty() ->
+                GeoErrorState(message = state.errorMessage, onRetry = onRetry)
             state.items.isEmpty() -> GeoEmptyState(
                 title = stringResource(R.string.ar_history_empty_title),
                 body = stringResource(R.string.ar_history_empty_body),
@@ -150,6 +158,7 @@ fun ArHistoryScreen(
                     })
                 }
             }
+        }
         }
     }
 }

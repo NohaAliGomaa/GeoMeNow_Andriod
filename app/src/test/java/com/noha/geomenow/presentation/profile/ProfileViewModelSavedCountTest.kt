@@ -24,6 +24,7 @@ import com.noha.geomenow.domain.usecase.home.GetCurrentUserUseCase
 import com.noha.geomenow.domain.usecase.profile.GetArHistoryUseCase
 import com.noha.geomenow.domain.usecase.profile.GetSavedPropertiesUseCase
 import com.noha.geomenow.domain.usecase.profile.GetUserPreferencesUseCase
+import com.noha.geomenow.domain.usecase.profile.UpdateUserUseCase
 import com.noha.geomenow.testutil.FakeUserRepository
 import com.noha.geomenow.testutil.sampleProperty
 import kotlinx.coroutines.Dispatchers
@@ -94,7 +95,9 @@ class ProfileViewModelSavedCountTest {
             getUserPreferences = GetUserPreferencesUseCase(repository),
             getSavedProperties = GetSavedPropertiesUseCase(repository),
             getArHistory = GetArHistoryUseCase(repository),
-            logout = LogoutUseCase(authRepository)
+            updateUser = UpdateUserUseCase(repository),
+            logout = LogoutUseCase(authRepository),
+            userRepository = repository
         )
     }
 

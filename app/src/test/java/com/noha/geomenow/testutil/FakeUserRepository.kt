@@ -8,7 +8,6 @@ import com.noha.geoarlearning.domain.geomenow.model.home.HistoryEventRequest
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertyType
 import com.noha.geoarlearning.domain.geomenow.model.saved.SavePropertyResult
-import com.noha.geoarlearning.domain.geomenow.model.user.AvatarUploadResult
 import com.noha.geoarlearning.domain.geomenow.model.user.DevicePermissions
 import com.noha.geoarlearning.domain.geomenow.model.user.UpdateUserRequest
 import com.noha.geoarlearning.domain.geomenow.model.user.User
@@ -28,7 +27,12 @@ open class FakeUserRepository : UserRepository {
 
     open override suspend fun getMe(): DataResult<User> = unsupported()
     open override suspend fun updateMe(request: UpdateUserRequest): DataResult<User> = unsupported()
-    open override suspend fun uploadAvatar(fileName: String): DataResult<AvatarUploadResult> = unsupported()
+    open override suspend fun uploadAvatar(
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String?
+    ): DataResult<User> = unsupported()
+    open override suspend fun removeAvatar(): DataResult<User> = unsupported()
     open override suspend fun getPreferences(): DataResult<UserPreferences> = unsupported()
     open override suspend fun updatePreferences(preferences: UserPreferences): DataResult<UserPreferences> = unsupported()
     open override suspend fun syncDevicePermissions(permissions: DevicePermissions): DataResult<Unit> = unsupported()

@@ -3,6 +3,7 @@ package com.noha.geoar.core.ar
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraManager
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.google.ar.core.ArCoreApk
@@ -26,7 +27,25 @@ internal class ArCoreGeoEngine(context: Context) : GeoArEngine {
             return GeoArInitializationResult.PermissionRequired
         }
 
-        when (ArCoreApk.getInstance().checkAvailability(applicationContext)) {
+        // ARCore queries camera characteristics during its availability check and
+        // crashes on its own internal thread when the camera service cannot resolve
+        // a camera (emulators without a configured camera, privacy-blocked cameras).
+        // Verify the camera subsystem is usable before handing control to ARCore.
+        if (!hasUsableCamera()) {
+            Log.w(TAG, "initialize: no usable camera reported by CameraManager")
+            return GeoArInitializationResult.ArCoreUnsupported
+        }
+
+        val availability = try {
+            ArCoreApk.getInstance().checkAvailability(applicationContext)
+        } catch (exception: Exception) {
+            Log.e(TAG, "initialize: checkAvailability threw", exception)
+            return GeoArInitializationResult.Failed(
+                exception.message ?: exception.javaClass.simpleName
+            )
+        }
+
+        when (availability) {
             ArCoreApk.Availability.UNKNOWN_CHECKING ->
                 return GeoArInitializationResult.CheckingAvailability
 
@@ -101,6 +120,32 @@ internal class ArCoreGeoEngine(context: Context) : GeoArEngine {
         pause()
         session?.close()
         session = null
+    }
+
+    /**
+     * True when the camera service can enumerate at least one camera whose
+     * characteristics are readable. Any failure here means ARCore would hit the
+     * same broken camera service and abort on an uncatchable internal thread.
+     */
+    private fun hasUsableCamera(): Boolean {
+        if (!applicationContext.packageManager
+                .hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+        ) {
+            return false
+        }
+
+        val manager = applicationContext
+            .getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+            ?: return false
+
+        return try {
+            manager.cameraIdList.any { cameraId ->
+                runCatching { manager.getCameraCharacteristics(cameraId) }.isSuccess
+            }
+        } catch (exception: Exception) {
+            Log.e(TAG, "hasUsableCamera: camera service query failed", exception)
+            false
+        }
     }
 
     private fun hasRequiredPermissions(): Boolean {

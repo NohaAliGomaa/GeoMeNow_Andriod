@@ -35,12 +35,27 @@ data class ArReadiness(
 data class ArSession(
     val sessionId: String,
     val expiresAt: String? = null,
-    val mode: ArSessionMode = ArSessionMode.DISCOVERY
+    val mode: ArSessionMode = ArSessionMode.DISCOVERY,
+    val propertyId: String? = null,
+    val startedAt: String? = null,
+    val endedAt: String? = null,
+    val durationSeconds: Int? = null,
+    val arrived: Boolean? = null,
+    val detectedCount: Int? = null
 )
 
 data class CreateArSessionRequest(
-    val location: GeoLocation,
-    val mode: ArSessionMode = ArSessionMode.DISCOVERY
+    val propertyId: String,
+    val mode: String = "ar",
+    val detectedCount: Int = 0,
+    /** Optional GPS context kept for callers that already track location. */
+    val location: GeoLocation? = null
+)
+
+data class EndArSessionRequest(
+    val endedAt: String? = null,
+    val durationSeconds: Int? = null,
+    val arrived: Boolean = false
 )
 
 /**
@@ -72,7 +87,15 @@ data class ArEligibility(
     val distanceMeters: Double? = null,
     val activationRadiusMeters: Int = 50,
     val propertyId: String? = null,
-    val propertyTitle: String? = null
+    val propertyTitle: String? = null,
+    val location: GeoLocation? = null,
+    val templateId: String? = null,
+    val arType: String? = null,
+    val modelUrl: String? = null,
+    val thumbnailUrl: String? = null,
+    val scale: Double? = null,
+    val rotation: Double? = null,
+    val source: String? = null
 )
 
 enum class VpsScanStatus {

@@ -1,8 +1,0 @@
-{
-  "_endpoint": "GET /searches/saved",
-  "_http_status": 200,
-  "data": [],
-  "meta": {
-    "total": 0
-  }
-}

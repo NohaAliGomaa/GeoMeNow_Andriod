@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import com.noha.geomenow.data.session.GeoMeNowLocale
 import com.noha.geomenow.presentation.shell.GeoMeNowAppShell
+import com.noha.geomenow.presentation.shell.ProvideAppLocale
 import com.noha.geomenow.designsystem.theme.GeoMeNowTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -31,8 +32,10 @@ class MainActivity : ComponentActivity() {
             )
         )
         setContent {
-            GeoMeNowTheme {
-                GeoMeNowAppShell()
+            ProvideAppLocale {
+                GeoMeNowTheme {
+                    GeoMeNowAppShell()
+                }
             }
         }
     }

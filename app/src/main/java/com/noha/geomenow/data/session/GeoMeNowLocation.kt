@@ -5,7 +5,7 @@ import com.noha.geoarlearning.data.repository.LocationRepository
 
 data class GeoMeNowCoordinates(val latitude: Double, val longitude: Double)
 
-suspend fun resolveGeoMeNowCoordinates(context: Context): GeoMeNowCoordinates {
+suspend fun resolveGeoMeNowCoordinates(context: Context): GeoMeNowCoordinates? {
     val appContext = context.applicationContext
     val session = GeoMeNowSession(appContext)
     val current = LocationRepository(appContext).getCurrentLocation().getOrNull()
@@ -14,8 +14,7 @@ suspend fun resolveGeoMeNowCoordinates(context: Context): GeoMeNowCoordinates {
         session.setLocation(coordinates.latitude, coordinates.longitude)
         return coordinates
     }
-    return GeoMeNowCoordinates(
-        session.locationLatitude ?: 30.0131,
-        session.locationLongitude ?: 31.2089
-    )
+    val latitude = session.locationLatitude ?: return null
+    val longitude = session.locationLongitude ?: return null
+    return GeoMeNowCoordinates(latitude, longitude)
 }

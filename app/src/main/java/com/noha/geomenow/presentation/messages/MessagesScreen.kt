@@ -1,6 +1,5 @@
 package com.noha.geomenow.presentation.messages
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,23 +18,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +58,7 @@ import com.noha.geoarlearning.domain.geomenow.result.DataResult
 import com.noha.geomenow.designsystem.component.GeoErrorState
 import com.noha.geomenow.designsystem.component.GeoLoadingState
 import com.noha.geomenow.designsystem.component.GeoPrimaryButton
+import com.noha.geomenow.designsystem.component.GeoPullToRefresh
 import com.noha.geomenow.designsystem.component.GeoSearchField
 import com.noha.geomenow.designsystem.component.GeoSecondaryButton
 import com.noha.geomenow.designsystem.component.GeoStatusChip
@@ -66,13 +70,18 @@ import com.noha.geomenow.domain.usecase.messaging.GetConversationsParams
 import com.noha.geomenow.domain.usecase.messaging.GetConversationsUseCase
 import com.noha.geomenow.domain.usecase.viewing.GetUpcomingViewingsParams
 import com.noha.geomenow.domain.usecase.viewing.GetUpcomingViewingsUseCase
-import com.noha.geomenow.presentation.common.PropertyImageResolver
+import com.noha.geoarlearning.domain.geomenow.model.viewing.ViewingStatus
+import com.noha.geomenow.presentation.common.PropertyPhoto
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.time.YearMonth
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,20 +132,26 @@ class MessagesViewModel @Inject constructor(
                     .distinctBy { it.id }
                 val viewings = (views as? DataResult.Success)?.data.orEmpty()
                     .distinctBy { it.appointment.id }
-                val error = (conv as? DataResult.Error)?.error?.userMessage
+                val convError = conv as? DataResult.Error
+                val errorMsg = convError?.error?.userMessage
+                val isAuthError = errorMsg?.contains("Unauthenticated", ignoreCase = true) == true ||
+                    errorMsg?.contains("Unauthorized", ignoreCase = true) == true
                 _uiState.update {
                     it.copy(
                         loading = false,
                         conversations = conversations,
                         viewings = viewings,
-                        error = error
+                        error = if (isAuthError) null else errorMsg
                     )
                 }
             }.onFailure { throwable ->
+                val msg = throwable.message.orEmpty()
+                val isAuth = msg.contains("Unauthenticated", ignoreCase = true) ||
+                    msg.contains("Unauthorized", ignoreCase = true)
                 _uiState.update {
                     it.copy(
                         loading = false,
-                        error = throwable.message ?: "Unable to load messages"
+                        error = if (isAuth) null else (throwable.message ?: "Unable to load messages")
                     )
                 }
             }
@@ -185,14 +200,21 @@ fun MessagesScreen(
     onRetry: () -> Unit,
     onQueryChange: (String) -> Unit
 ) {
+    var showViewingCalendar by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(GeoMeNowColors.Neutral100)) {
         MessagesHeader(
             activeCount = state.conversations.size.coerceAtLeast(if (state.loading) 0 else state.conversations.size),
             query = state.searchQuery,
             onQueryChange = onQueryChange
         )
+        GeoPullToRefresh(
+            isRefreshing = state.loading && (state.conversations.isNotEmpty() || state.viewings.isNotEmpty()),
+            onRefresh = onRetry,
+            modifier = Modifier.weight(1f)
+        ) {
         when {
-            state.loading -> GeoLoadingState(message = stringResource(R.string.messages_loading), modifier = Modifier.fillMaxSize())
+            state.loading && state.conversations.isEmpty() && state.viewings.isEmpty() && state.error == null ->
+                GeoLoadingState(message = stringResource(R.string.messages_loading), modifier = Modifier.fillMaxSize())
             state.error != null -> GeoErrorState(message = state.error, onRetry = onRetry, modifier = Modifier.fillMaxSize().padding(16.dp))
             else -> {
                 LazyColumn(
@@ -201,6 +223,36 @@ fun MessagesScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     item { GeoChatBanner(onOpenAi = onOpenAi) }
+                    if (state.viewings.isNotEmpty()) {
+                        item {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    stringResource(R.string.messages_upcoming_viewings),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 18.sp
+                                )
+                                Text(
+                                    stringResource(R.string.messages_see_all),
+                                    color = GeoMeNowColors.Teal500,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.clickable { showViewingCalendar = true }
+                                )
+                            }
+                        }
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                items(state.viewings, key = { it.appointment.id }) { card ->
+                                    UpcomingCard(card) {
+                                        onBookViewing(card.appointment.propertyId)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (state.conversations.isEmpty()) {
                         item {
                             MessagesEmptyBlock(onOpenAi = onOpenAi, onOpenExplore = onOpenExplore)
@@ -226,29 +278,32 @@ fun MessagesScreen(
                         items(state.filteredConversations, key = { it.id }) { conversation ->
                             ConversationRow(conversation) { onOpenAgentChat(conversation.id) }
                         }
-                        if (state.viewings.isNotEmpty()) {
-                            item {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(stringResource(R.string.messages_upcoming_viewings), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                                    Text(stringResource(R.string.messages_see_all), color = GeoMeNowColors.Teal500, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            item {
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    items(state.viewings, key = { it.appointment.id }) { card ->
-                                        UpcomingCard(card) {
-                                            onBookViewing(card.appointment.propertyId)
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
-                    item { QuickActionsRow(onOpenAi, onOpenSaved, onBookViewing, onOpenArHistory, state) }
+                    item {
+                        QuickActionsRow(
+                            onOpenAi = onOpenAi,
+                            onOpenSaved = onOpenSaved,
+                            onBookViewing = onBookViewing,
+                            onOpenArHistory = onOpenArHistory,
+                            state = state,
+                            onOpenViewingCalendar = { showViewingCalendar = true }
+                        )
+                    }
                     item { Spacer(Modifier.height(24.dp)) }
                 }
             }
         }
+        }
+    }
+    if (showViewingCalendar) {
+        ViewingCalendarDialog(
+            viewings = state.viewings,
+            onDismiss = { showViewingCalendar = false },
+            onBookNew = {
+                showViewingCalendar = false
+                state.conversations.firstOrNull()?.property?.id?.let(onBookViewing)
+            }
+        )
     }
 }
 
@@ -330,12 +385,16 @@ private fun MessagesEmptyBlock(onOpenAi: () -> Unit, onOpenExplore: () -> Unit) 
         Text(stringResource(R.string.messages_empty), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = GeoMeNowColors.Neutral900)
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.messages_empty_body), color = GeoMeNowColors.Neutral500, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 12.dp))
-        Image(
-            painterResource(R.drawable.messages_empty_art),
-            contentDescription = null,
-            modifier = Modifier.fillMaxWidth().height(180.dp).padding(vertical = 12.dp),
-            contentScale = ContentScale.Fit
-        )
+        Spacer(Modifier.height(12.dp))
+        Box(
+            modifier = Modifier.size(80.dp)
+                .clip(CircleShape)
+                .background(GeoMeNowColors.Teal50),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(GeoIcons.Chat, contentDescription = null, tint = GeoMeNowColors.Teal500, modifier = Modifier.size(36.dp))
+        }
+        Spacer(Modifier.height(12.dp))
         GeoPrimaryButton(text = stringResource(R.string.messages_ask_ai), onClick = onOpenAi, leadingIcon = GeoIcons.Chat)
         Spacer(Modifier.height(8.dp))
         GeoSecondaryButton(text = stringResource(R.string.messages_explore_properties), onClick = onOpenExplore, leadingIcon = GeoIcons.Search)
@@ -348,7 +407,8 @@ private fun QuickActionsRow(
     onOpenSaved: () -> Unit,
     onBookViewing: (String) -> Unit,
     onOpenArHistory: () -> Unit,
-    state: MessagesUiState
+    state: MessagesUiState,
+    onOpenViewingCalendar: () -> Unit
 ) {
     Column {
         Text(stringResource(R.string.messages_quick_actions), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GeoMeNowColors.Neutral900)
@@ -357,9 +417,184 @@ private fun QuickActionsRow(
             QuickTile(GeoIcons.Chat, stringResource(R.string.messages_ask_ai_short), GeoMeNowColors.AiPurple, Modifier.weight(1f), onOpenAi)
             QuickTile(GeoIcons.Favorite, stringResource(R.string.messages_saved), GeoMeNowColors.Teal500, Modifier.weight(1f), onOpenSaved)
             QuickTile(GeoIcons.Calendar, stringResource(R.string.messages_book_viewing), GeoMeNowColors.Teal500, Modifier.weight(1f)) {
-                state.conversations.firstOrNull()?.property?.id?.let(onBookViewing)
+                if (state.viewings.isNotEmpty()) {
+                    onOpenViewingCalendar()
+                } else {
+                    state.conversations.firstOrNull()?.property?.id?.let(onBookViewing)
+                }
             }
             QuickTile(GeoIcons.Camera, stringResource(R.string.messages_ar_history), GeoMeNowColors.Teal500, Modifier.weight(1f), onOpenArHistory)
+        }
+    }
+}
+
+@Composable
+private fun ViewingCalendarDialog(
+    viewings: List<UpcomingViewingCard>,
+    onDismiss: () -> Unit,
+    onBookNew: () -> Unit
+) {
+    val relevant = viewings.filter {
+        it.appointment.status == com.noha.geoarlearning.domain.geomenow.model.viewing.ViewingStatus.CONFIRMED ||
+            it.appointment.status == com.noha.geoarlearning.domain.geomenow.model.viewing.ViewingStatus.PENDING
+    }
+    val dates = relevant.mapNotNull { viewingDate(it.appointment.slotStart) }
+    val initialDate = dates.minOrNull() ?: LocalDate.now()
+    var selectedDate by remember(relevant) { mutableStateOf(initialDate) }
+    var selectedMonth by remember(relevant) { mutableStateOf(YearMonth.from(initialDate)) }
+    val byDate = relevant.groupBy { viewingDate(it.appointment.slotStart) ?: LocalDate.now() }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.messages_upcoming_viewings)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                MessagesCalendar(
+                    month = selectedMonth,
+                    markedDates = byDate,
+                    selectedDate = selectedDate,
+                    onMonthChange = { selectedMonth = selectedMonth.plusMonths(it) },
+                    onDateSelected = { selectedDate = it }
+                )
+                val appointments = byDate[selectedDate].orEmpty()
+                if (appointments.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.messages_viewing_calendar_empty),
+                        color = GeoMeNowColors.Neutral600,
+                        fontSize = 13.sp
+                    )
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.height(220.dp)) {
+                        itemsIndexed(appointments) { _, card ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = GeoMeNowColors.Neutral100,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = card.appointment.property?.title ?: card.appointment.propertyId,
+                                        fontWeight = FontWeight.Bold,
+                                        color = GeoMeNowColors.Neutral900
+                                    )
+                                    Text(
+                                        text = formatViewingSlot(card.appointment.slotStart),
+                                        color = GeoMeNowColors.Neutral600,
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        text = viewingStatusLabel(card.appointment.status),
+                                        color = GeoMeNowColors.Teal700,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onBookNew) {
+                Text(stringResource(R.string.messages_book_viewing))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.profile_edit_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun MessagesCalendar(
+    month: YearMonth,
+    markedDates: Map<LocalDate, List<UpcomingViewingCard>>,
+    selectedDate: LocalDate,
+    onMonthChange: (Long) -> Unit,
+    onDateSelected: (LocalDate) -> Unit
+) {
+    val firstOfMonth = month.atDay(1)
+    val daysInMonth = month.lengthOfMonth()
+    val startOffset = (firstOfMonth.dayOfWeek.value % 7)
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { onMonthChange(-1) }) {
+                Icon(GeoIcons.ChevronLeft, contentDescription = null, tint = GeoMeNowColors.Teal500)
+            }
+            Text(
+                text = month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
+                fontWeight = FontWeight.Bold,
+                color = GeoMeNowColors.Neutral900
+            )
+            TextButton(onClick = { onMonthChange(1) }) {
+                Icon(GeoIcons.Forward, contentDescription = null, tint = GeoMeNowColors.Teal500)
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth()) {
+            listOf("S", "M", "T", "W", "T", "F", "S").forEach {
+                Text(
+                    text = it,
+                    modifier = Modifier.weight(1f),
+                    color = GeoMeNowColors.Neutral500,
+                    fontSize = 12.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        }
+        val cells = buildList {
+            repeat(startOffset) { add(null as LocalDate?) }
+            for (day in 1..daysInMonth) add(month.atDay(day))
+            while (size % 7 != 0) add(null)
+        }
+        cells.chunked(7).forEach { week ->
+            Row(modifier = Modifier.fillMaxWidth()) {
+                week.forEach { date ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (date != null) {
+                            val hasViewing = markedDates.containsKey(date)
+                            val selected = selectedDate == date
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) GeoMeNowColors.Teal500 else Color.Transparent)
+                                    .clickable(enabled = hasViewing) { onDateSelected(date) },
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = date.dayOfMonth.toString(),
+                                    color = when {
+                                        selected -> Color.White
+                                        hasViewing -> GeoMeNowColors.Neutral900
+                                        else -> GeoMeNowColors.Neutral400
+                                    },
+                                    fontSize = 13.sp
+                                )
+                                if (!selected && hasViewing) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(4.dp)
+                                            .clip(CircleShape)
+                                            .background(GeoMeNowColors.Teal500)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -392,11 +627,11 @@ private fun ConversationRow(conversation: Conversation, onClick: () -> Unit) {
         modifier = Modifier.fillMaxWidth().border(1.dp, GeoMeNowColors.Neutral200, RoundedCornerShape(18.dp)).semantics { contentDescription = rowDescription }
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top) {
-            Image(
-                painterResource(PropertyImageResolver.drawableResFor(conversation.property.id)),
+            PropertyPhoto(
+                thumbnailUrl = conversation.property.thumbnailUrl,
+                propertyId = conversation.property.id,
                 contentDescription = null,
-                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop
+                modifier = Modifier.size(58.dp).clip(RoundedCornerShape(12.dp))
             )
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -434,6 +669,8 @@ private fun ConversationRow(conversation: Conversation, onClick: () -> Unit) {
 @Composable
 private fun UpcomingCard(card: UpcomingViewingCard, onClick: () -> Unit) {
     val title = card.appointment.property?.title ?: card.appointment.propertyId
+    val status = card.appointment.status
+    val statusColor = if (status == ViewingStatus.CONFIRMED) Color(0xFF2E7D32) else Color(0xFFE65100)
     Column(
         Modifier
             .width(180.dp)
@@ -442,28 +679,35 @@ private fun UpcomingCard(card: UpcomingViewingCard, onClick: () -> Unit) {
             .clickable(onClick = onClick)
     ) {
         Box {
-            Image(
-                painterResource(PropertyImageResolver.drawableResFor(card.appointment.propertyId)),
-                null,
-                Modifier.fillMaxWidth().height(92.dp),
-                contentScale = ContentScale.Crop
+            PropertyPhoto(
+                thumbnailUrl = card.imageUrl ?: card.appointment.property?.thumbnailUrl,
+                propertyId = card.appointment.propertyId,
+                contentDescription = title,
+                modifier = Modifier.fillMaxWidth().height(92.dp)
             )
             Text(
-                card.statusLabel,
+                viewingStatusLabel(status),
                 color = Color.White,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .padding(8.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (card.statusLabel.contains("Confirm", true)) Color(0xFF2E7D32) else Color(0xFFE65100))
+                    .background(statusColor)
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }
         Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
         Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(GeoIcons.Calendar, null, tint = GeoMeNowColors.Teal500, modifier = Modifier.size(14.dp))
-            Text(card.appointment.slotStart.take(16), color = GeoMeNowColors.Neutral600, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            Text(
+                formatViewingSlot(card.appointment.slotStart),
+                color = GeoMeNowColors.Neutral600,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f).padding(start = 4.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(stringResource(R.string.messages_view), color = GeoMeNowColors.Teal500, fontWeight = FontWeight.Bold, fontSize = 12.sp)
         }
     }
@@ -481,6 +725,32 @@ private fun ConversationStatusPillChip(pill: ConversationStatusPill) {
         ConversationStatusPill.NONE -> return
     }
     GeoStatusChip(label = label, tone = tone)
+}
+
+@Composable
+private fun viewingStatusLabel(status: ViewingStatus): String = when (status) {
+    ViewingStatus.REQUESTED -> stringResource(R.string.viewing_status_requested)
+    ViewingStatus.PENDING -> stringResource(R.string.viewing_status_pending)
+    ViewingStatus.CONFIRMED -> stringResource(R.string.viewing_status_confirmed)
+    ViewingStatus.CANCELLED -> stringResource(R.string.viewing_status_cancelled)
+    ViewingStatus.COMPLETED -> stringResource(R.string.viewing_status_completed)
+}
+
+private fun viewingDateTime(raw: String): ZonedDateTime? {
+    val value = raw.trim()
+    if (value.isEmpty()) return null
+    val zone = ZoneId.systemDefault()
+    return runCatching { Instant.parse(value).atZone(zone) }.getOrNull()
+        ?: runCatching { OffsetDateTime.parse(value).atZoneSameInstant(zone) }.getOrNull()
+        ?: runCatching { LocalDateTime.parse(value.replace(' ', 'T')).atZone(zone) }.getOrNull()
+}
+
+private fun viewingDate(raw: String): LocalDate? = viewingDateTime(raw)?.toLocalDate()
+
+@Composable
+private fun formatViewingSlot(raw: String): String {
+    val zoned = viewingDateTime(raw) ?: return raw.take(16)
+    return zoned.format(DateTimeFormatter.ofPattern("MMM d · h:mm a", Locale.getDefault()))
 }
 
 @Composable

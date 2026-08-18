@@ -51,6 +51,7 @@ import com.noha.geoarlearning.domain.geomenow.model.search.PropertySort
 import com.noha.geomenow.designsystem.component.GeoFilterChip
 import com.noha.geomenow.designsystem.component.GeoPrimaryButton
 import com.noha.geomenow.designsystem.component.GeoPropertyListingCard
+import com.noha.geomenow.designsystem.component.GeoPullToRefresh
 import com.noha.geomenow.designsystem.component.GeoSearchField
 import com.noha.geomenow.designsystem.component.GeoSecondaryButton
 import com.noha.geomenow.designsystem.icon.GeoIcons
@@ -103,8 +104,8 @@ fun SearchRoute(
                 else -> FilterSection.FULL
             },
             onDismiss = { filterSheet = null },
-            onApply = { types, priceMax, bedsMin, radius, sort ->
-                viewModel.applyFilters(types, priceMax, bedsMin, radius, sort)
+            onApply = { types, priceMax, bedsMin, areaId, radius, sort ->
+                viewModel.applyFilters(types, priceMax, bedsMin, areaId, radius, sort)
                 filterSheet = null
             }
         )
@@ -130,10 +131,13 @@ fun SearchScreen(
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    GeoPullToRefresh(
+        isRefreshing = state.isLoading && state.properties.isNotEmpty(),
+        onRefresh = onRetry,
+        modifier = modifier.background(MaterialTheme.colorScheme.background)
+    ) {
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = GeoMeNowSpacing.Sp4,
             top = GeoMeNowSpacing.Sp4,
@@ -165,7 +169,7 @@ fun SearchScreen(
             )
         }
         when {
-            state.isLoading -> item { SearchLoading() }
+            state.isLoading && state.properties.isEmpty() -> item { SearchLoading() }
             state.errorMessage != null -> item {
                 SearchError(message = state.errorMessage, onRetry = onRetry)
             }
@@ -198,6 +202,7 @@ fun SearchScreen(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -205,14 +210,15 @@ private fun SearchFiltersDialog(
     state: SearchUiState,
     section: FilterSection,
     onDismiss: () -> Unit,
-    onApply: (Set<String>, Double?, Int?, Int, PropertySort) -> Unit
+    onApply: (Set<String>, Double?, Int?, String?, Int, PropertySort) -> Unit
 ) {
     var selectedTypes by remember(state.propertyTypes) { mutableStateOf(state.propertyTypes) }
     var priceMax by remember(state.priceMax) { mutableStateOf(state.priceMax ?: 8000.0) }
     var beds by remember(state.bedsMin) { mutableStateOf(state.bedsMin ?: 0) }
+    var selectedAreaId by remember(state.selectedAreaId) { mutableStateOf(state.selectedAreaId) }
     var radius by remember(state.radiusMeters) { mutableStateOf(state.radiusMeters.toFloat()) }
     var sort by remember(state.sort) { mutableStateOf(state.sort) }
-    val types = listOf("apartment", "townhouse", "condo", "loft", "penthouse", "new_project")
+    val types = state.propertyTypeOptions
     val title = when (section) {
         FilterSection.FULL -> stringResource(R.string.search_filters_title)
         FilterSection.TYPE -> stringResource(R.string.search_filter_type)
@@ -234,10 +240,14 @@ private fun SearchFiltersDialog(
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(types) { type ->
                             GeoFilterChip(
-                                label = localizedPropertyType(type),
-                                selected = type in selectedTypes,
+                                label = type.name,
+                                selected = type.id in selectedTypes,
                                 onClick = {
-                                    selectedTypes = if (type in selectedTypes) selectedTypes - type else selectedTypes + type
+                                    selectedTypes = if (type.id in selectedTypes) {
+                                        selectedTypes - type.id
+                                    } else {
+                                        selectedTypes + type.id
+                                    }
                                 },
                                 showCheckWhenSelected = false
                             )
@@ -276,6 +286,23 @@ private fun SearchFiltersDialog(
                     }
                 }
                 if (section == FilterSection.FULL || section == FilterSection.AREA) {
+                    if (state.areaOptions.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(state.areaOptions, key = { it.id }) { area ->
+                                GeoFilterChip(
+                                    label = listOfNotNull(area.name, area.city)
+                                        .distinct()
+                                        .joinToString(", "),
+                                    selected = selectedAreaId == area.id,
+                                    onClick = {
+                                        selectedAreaId =
+                                            if (selectedAreaId == area.id) null else area.id
+                                    },
+                                    showCheckWhenSelected = false
+                                )
+                            }
+                        }
+                    }
                     Text(stringResource(R.string.search_radius, radius.toInt()))
                     Slider(value = radius, onValueChange = { radius = it }, valueRange = 100f..5000f)
                 }
@@ -298,7 +325,14 @@ private fun SearchFiltersDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    onApply(selectedTypes, priceMax, beds.takeIf { it > 0 }, radius.toInt(), sort)
+                    onApply(
+                        selectedTypes,
+                        priceMax,
+                        beds.takeIf { it > 0 },
+                        selectedAreaId,
+                        radius.toInt(),
+                        sort
+                    )
                 }
             ) { Text(stringResource(R.string.search_apply)) }
         },

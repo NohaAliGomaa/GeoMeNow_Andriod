@@ -5,7 +5,6 @@ import com.noha.geoarlearning.domain.geomenow.model.common.PaginatedResponse
 import com.noha.geoarlearning.domain.geomenow.model.home.HistoryEventRequest
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
 import com.noha.geoarlearning.domain.geomenow.model.saved.SavePropertyResult
-import com.noha.geoarlearning.domain.geomenow.model.user.AvatarUploadResult
 import com.noha.geoarlearning.domain.geomenow.model.user.DevicePermissions
 import com.noha.geoarlearning.domain.geomenow.model.user.UpdateUserRequest
 import com.noha.geoarlearning.domain.geomenow.model.user.User
@@ -15,7 +14,8 @@ import com.noha.geoarlearning.domain.geomenow.result.DataResult
 interface UserRepository {
     suspend fun getMe(): DataResult<User>
     suspend fun updateMe(request: UpdateUserRequest): DataResult<User>
-    suspend fun uploadAvatar(fileName: String): DataResult<AvatarUploadResult>
+    suspend fun uploadAvatar(fileName: String, bytes: ByteArray, mimeType: String?): DataResult<User>
+    suspend fun removeAvatar(): DataResult<User>
     suspend fun getPreferences(): DataResult<UserPreferences>
     suspend fun updatePreferences(preferences: UserPreferences): DataResult<UserPreferences>
     suspend fun syncDevicePermissions(permissions: DevicePermissions): DataResult<Unit>

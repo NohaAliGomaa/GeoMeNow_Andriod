@@ -9,7 +9,8 @@ import javax.inject.Inject
 data class GetViewingAvailabilityParams(
     val propertyId: String,
     val from: String? = null,
-    val to: String? = null
+    val to: String? = null,
+    val durationMinutes: Int? = null
 )
 
 class GetViewingAvailabilityUseCase @Inject constructor(
@@ -18,5 +19,10 @@ class GetViewingAvailabilityUseCase @Inject constructor(
     override suspend fun invoke(
         params: GetViewingAvailabilityParams
     ): DataResult<ViewingAvailability> =
-        propertyRepository.getViewingAvailability(params.propertyId, params.from, params.to)
+        propertyRepository.getViewingAvailability(
+            propertyId = params.propertyId,
+            from = params.from,
+            to = params.to,
+            durationMinutes = params.durationMinutes
+        )
 }

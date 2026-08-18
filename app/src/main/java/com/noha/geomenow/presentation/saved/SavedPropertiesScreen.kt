@@ -37,6 +37,7 @@ import com.noha.geomenow.designsystem.component.GeoIconButtonVariant
 import com.noha.geomenow.designsystem.component.GeoInverseButton
 import com.noha.geomenow.designsystem.component.GeoLoadingState
 import com.noha.geomenow.designsystem.component.GeoPropertyListingCard
+import com.noha.geomenow.designsystem.component.GeoPullToRefresh
 import com.noha.geomenow.designsystem.component.GeoSearchField
 import com.noha.geomenow.designsystem.icon.GeoIcons
 import com.noha.geomenow.designsystem.theme.GeoMeNowColors
@@ -111,8 +112,12 @@ fun SavedPropertiesScreen(
         }
 
         Box(modifier = Modifier.weight(1f)) {
+            GeoPullToRefresh(
+                isRefreshing = state.isLoading && state.properties.isNotEmpty(),
+                onRefresh = onRetry
+            ) {
             when {
-                state.isLoading -> {
+                state.isLoading && state.properties.isEmpty() && state.errorMessage == null -> {
                     GeoLoadingState(
                         message = stringResource(R.string.saved_loading),
                         modifier = Modifier.align(Alignment.Center)
@@ -166,6 +171,7 @@ fun SavedPropertiesScreen(
                         }
                     }
                 }
+            }
             }
 
             if (state.isMutating && !state.isLoading) {

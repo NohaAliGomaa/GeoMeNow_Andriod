@@ -80,7 +80,8 @@
     <string name="home_continue_subtitle">تابع من حيث توقفت في جولة الواقع المعزز</string>
     <string name="home_ar_history">سجل الواقع المعزز</string>
     <string name="home_nearby_properties">العقارات القريبة</string>
-    <string name="home_nearby_subtitle">GPS مباشر · %1$d إعلان ضمن ميل واحد</string>
+    <string name="home_nearby_subtitle">GPS مباشر · %1$d إعلان ضمن %2$s ميل</string>
+    <string name="home_nearby_subtitle_nearest">GPS مباشر · %1$d أقرب إعلان</string>
     <string name="home_view_all">عرض الكل</string>
     <string name="home_continue">متابعة</string>
     <string name="home_ar">واقع معزز</string>
@@ -271,6 +272,7 @@
     <string name="schedule_cancellation_short">إلغاء مجاني حتى 24 ساعة قبل الزيارة.</string>
     <string name="schedule_selected_slot">الموعد المحدد</string>
     <string name="schedule_no_slot_selected">لم يتم اختيار تاريخ أو وقت.</string>
+    <string name="schedule_no_slots">لا توجد أوقات متاحة لهذا التاريخ.</string>
     <string name="schedule_continue">متابعة</string>
     <string name="schedule_cancel_viewing">إلغاء الزيارة</string>
     <string name="schedule_edit">تعديل</string>
@@ -522,6 +524,11 @@
     <string name="profile_edit_interests_title">الاهتمامات</string>
     <string name="profile_edit_types_title">أنواع العقارات</string>
     <string name="profile_edit_subtitle">حدّث هذا التفضيل فقط. ستبقى باقي إعدادات ملفك كما هي.</string>
+    <string name="profile_edit_name_title">تعديل الاسم</string>
+    <string name="profile_name_label">الاسم الكامل</string>
+    <string name="profile_avatar_actions_body">اختر صورة ملف شخصي جديدة أو أزل الصورة الحالية.</string>
+    <string name="profile_upload_photo">رفع صورة</string>
+    <string name="profile_remove_photo">إزالة الصورة</string>
     <string name="profile_edit_save">حفظ</string>
     <string name="profile_edit_saving">جارٍ الحفظ…</string>
     <string name="profile_edit_cancel">إلغاء</string>
@@ -715,6 +722,7 @@
     <string name="messages_property_conversations">محادثات العقارات</string>
     <string name="messages_unread_count">%1$d غير مقروءة</string>
     <string name="messages_upcoming_viewings">المعاينات القادمة</string>
+    <string name="messages_viewing_calendar_empty">لا توجد مواعيد مؤكدة أو قيد الانتظار في هذا التاريخ.</string>
     <string name="messages_see_all">عرض الكل</string>
     <string name="messages_view">عرض</string>
     <string name="messages_verified_agent">وكيل موثّق</string>
@@ -728,6 +736,11 @@
     <string name="messages_time_yesterday">أمس</string>
     <string name="messages_conversation_content_description">محادثة مع %1$s حول %2$s</string>
     <string name="messages_unread_content_description">%1$d رسائل غير مقروءة</string>
+    <string name="viewing_status_requested">مطلوب</string>
+    <string name="viewing_status_pending">قيد الانتظار</string>
+    <string name="viewing_status_confirmed">مؤكّد</string>
+    <string name="viewing_status_cancelled">ملغى</string>
+    <string name="viewing_status_completed">مكتمل</string>
 
     <string name="tab_home">الرئيسية</string>
     <string name="tab_explore">استكشاف</string>
@@ -797,4 +810,21 @@
     <string name="property_preview_body">%1$s جاهز للاستكشاف. افتح تفاصيل العقار الكاملة أو ابدأ الملاحة.</string>
     <string name="search_filters">الفلاتر</string>
     <string name="search_filters_body">استخدم أدوات البحث لتصفية نوع العقار والميزانية وعدد الغرف والموقع.</string>
+
+    <string name="home_price_period_month">شهر</string>
+    <string name="home_price_period_year">سنة</string>
+    <string name="home_price_period_week">أسبوع</string>
+    <string name="ar_no_properties_in_range">لا توجد عقارات ضمن النطاق</string>
+    <string name="ar_in_view">%1$d في المشهد — اضغط على عقار</string>
+    <string name="ar_in_radius">%1$d ضمن %2$d متر — انظر حولك</string>
+    <string name="ar_on_radar">%1$d على الرادار — اقترب لعرض بطاقات الواقع المعزز</string>
+    <string name="ar_arrived_anchored">لقد وصلت! بطاقة العقار مثبّتة.</string>
+    <string name="ar_arrived_improving">وصلت — جارٍ تحسين الدقة للتثبيت…</string>
+    <string name="ar_follow_arrow">اتبع السهم إلى %1$d متر</string>
+    <string name="ar_improving_gps">جارٍ تحسين دقة GPS…</string>
+
+    <string name="property_details_agent_section">الوكيل</string>
+    <string name="property_details_property_type">نوع العقار</string>
+    <string name="property_details_listing_type">نوع الإعلان</string>
+    <string name="property_details_city">المدينة</string>
 </resources>

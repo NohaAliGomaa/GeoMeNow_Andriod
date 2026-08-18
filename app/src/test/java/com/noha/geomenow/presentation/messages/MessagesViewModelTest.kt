@@ -134,7 +134,12 @@ class FakeMessagingRepository : MessagingRepository {
     override suspend fun sendMessage(conversationId: String, request: SendMessageRequest): DataResult<Message> =
         DataResult.Error(DataError.Unknown("n/a"))
 
-    override suspend fun uploadAttachment(conversationId: String, fileName: String): DataResult<MessageAttachment> =
+    override suspend fun uploadAttachment(
+        conversationId: String,
+        fileName: String,
+        bytes: ByteArray?,
+        mimeType: String?
+    ): DataResult<MessageAttachment> =
         DataResult.Error(DataError.Unknown("n/a"))
 
     override suspend fun markRead(conversationId: String, request: MarkReadRequest): DataResult<Unit> =

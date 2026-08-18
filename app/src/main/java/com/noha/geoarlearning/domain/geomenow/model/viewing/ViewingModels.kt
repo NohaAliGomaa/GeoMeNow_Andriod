@@ -42,7 +42,9 @@ data class Appointment(
 data class ViewingTimeSlot(
     val start: String,
     val end: String,
-    val available: Boolean
+    val available: Boolean,
+    /** Baangol `agent_id` for the slot, when the API supplies one. */
+    val agentId: String? = null
 )
 
 data class ViewingDayAvailability(

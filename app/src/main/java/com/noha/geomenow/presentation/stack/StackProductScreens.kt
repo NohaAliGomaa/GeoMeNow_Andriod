@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -52,7 +52,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
+import com.noha.geomenow.designsystem.component.GeoPullToRefresh
+import com.noha.geomenow.designsystem.component.formatPriceLabel
 import com.noha.geomenow.designsystem.icon.GeoIcons
+import com.noha.geomenow.presentation.common.PropertyPhoto
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -62,6 +65,7 @@ import com.noha.geoarlearning.domain.geomenow.model.ai.CreateGeoChatSessionReque
 import com.noha.geoarlearning.domain.geomenow.model.ai.GeoChatMessage
 import com.noha.geoarlearning.domain.geomenow.model.ai.SendGeoChatMessageRequest
 import com.noha.geoarlearning.domain.geomenow.model.common.GeoLocation
+import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
 import com.noha.geoarlearning.domain.geomenow.repository.AiRepository
 import com.noha.geoarlearning.domain.geomenow.result.DataResult
 import com.noha.geomenow.designsystem.theme.GeoMeNowColors
@@ -70,8 +74,6 @@ import com.noha.geomenow.domain.usecase.profile.GetSavedPropertiesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import android.content.Context
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.TextButton
 import com.noha.geomenow.data.session.GeoMeNowSession
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,8 +91,12 @@ class AiChatViewModel @Inject constructor(
 
     private val _messages = MutableStateFlow<List<GeoChatMessage>>(emptyList())
     val messages: StateFlow<List<GeoChatMessage>> = _messages.asStateFlow()
+    private val _suggestions = MutableStateFlow<List<String>>(emptyList())
+    val suggestions: StateFlow<List<String>> = _suggestions.asStateFlow()
     private val _isSending = MutableStateFlow(false)
     val isSending: StateFlow<Boolean> = _isSending.asStateFlow()
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
     private var sessionId: String? = null
@@ -99,13 +105,20 @@ class AiChatViewModel @Inject constructor(
         if (sessionId != null) return
         viewModelScope.launch {
             _error.value = null
-            val lat = session.locationLatitude ?: 30.0131
-            val lng = session.locationLongitude ?: 31.2089
+            val lat = session.locationLatitude
+            val lng = session.locationLongitude
+            if (lat == null || lng == null) {
+                _error.value = "Current location is unavailable."
+                return@launch
+            }
             when (val created = repository.createSession(CreateGeoChatSessionRequest(GeoLocation(lat, lng)))) {
                 is DataResult.Success -> {
                     sessionId = created.data.sessionId
                     when (val r = repository.getMessages(created.data.sessionId)) {
-                        is DataResult.Success -> _messages.value = r.data.items
+                        is DataResult.Success -> {
+                            _messages.value = r.data.items
+                            _suggestions.value = extractSuggestions(r.data.items)
+                        }
                         is DataResult.Error -> _error.value = r.error.userMessage
                     }
                 }
@@ -124,10 +137,11 @@ class AiChatViewModel @Inject constructor(
             try {
                 when (val r = repository.sendMessage(id, SendGeoChatMessageRequest(clean))) {
                     is DataResult.Success -> {
-                        // The mock backend now creates the assistant reply from the user's
-                        // actual message, so reloading the session returns both sides of the turn.
                         when (val m = repository.getMessages(id)) {
-                            is DataResult.Success -> _messages.value = m.data.items
+                            is DataResult.Success -> {
+                                _messages.value = m.data.items
+                                _suggestions.value = extractSuggestions(m.data.items)
+                            }
                             is DataResult.Error -> _error.value = m.error.userMessage
                         }
                     }
@@ -140,15 +154,51 @@ class AiChatViewModel @Inject constructor(
     }
 
     fun retry() {
+        sessionId = null
+        _messages.value = emptyList()
+        _suggestions.value = emptyList()
         _error.value = null
         load()
     }
+
+    fun refresh() {
+        viewModelScope.launch {
+            _isRefreshing.value = true
+            try {
+                val id = sessionId
+                if (id == null) {
+                    load()
+                    return@launch
+                }
+                when (val m = repository.getMessages(id)) {
+                    is DataResult.Success -> {
+                        _messages.value = m.data.items
+                        _suggestions.value = extractSuggestions(m.data.items)
+                        _error.value = null
+                    }
+                    is DataResult.Error -> _error.value = m.error.userMessage
+                }
+            } finally {
+                _isRefreshing.value = false
+            }
+        }
+    }
+
+    private fun extractSuggestions(messages: List<GeoChatMessage>): List<String> =
+        messages.asReversed()
+            .firstOrNull { it.sender.equals("assistant", true) }
+            ?.links
+            ?.filter { it.type == "suggestion" }
+            ?.map { it.label }
+            .orEmpty()
 }
 
 @Composable
 fun AiChatRoute(onBack: () -> Unit, onOpenProperty: (String) -> Unit, viewModel: AiChatViewModel = hiltViewModel()) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val isSending by viewModel.isSending.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     var text by remember { mutableStateOf("") }
 
@@ -220,17 +270,32 @@ fun AiChatRoute(onBack: () -> Unit, onOpenProperty: (String) -> Unit, viewModel:
             }
         }
 
+        GeoPullToRefresh(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refresh,
+            modifier = Modifier.weight(1f)
+        ) {
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+            Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (messages.isEmpty() && !isSending && error == null) {
                 item {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                        Text(stringResource(R.string.ai_empty_title), color = GeoMeNowColors.Neutral900, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                        Text(stringResource(R.string.ai_empty_body), color = GeoMeNowColors.Neutral500, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
-                        Image(painterResource(R.drawable.messages_empty_art), null, Modifier.fillMaxWidth().height(160.dp), contentScale = ContentScale.Fit)
-                        Text(stringResource(R.string.ai_intro), color = GeoMeNowColors.Neutral500, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 24.dp)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF7B3FE4).copy(alpha = 0.12f),
+                            modifier = Modifier.size(80.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                null,
+                                tint = Color(0xFF7B3FE4),
+                                modifier = Modifier.padding(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(stringResource(R.string.ai_intro), color = GeoMeNowColors.Neutral600, fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.padding(horizontal = 24.dp))
                     }
                 }
             } else if (messages.isNotEmpty()) {
@@ -254,20 +319,32 @@ fun AiChatRoute(onBack: () -> Unit, onOpenProperty: (String) -> Unit, viewModel:
             itemsIndexed(messages, key = { _, m -> m.id }) { _, m ->
                 val user = m.sender.equals("user", true)
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = if (user) GeoMeNowColors.Teal500 else Color(0xFFF4F4F4),
-                        modifier = Modifier.fillMaxWidth(if (user) .84f else .86f)
-                    ) {
-                        Text(
-                            m.text,
-                            color = if (user) Color.White else GeoMeNowColors.Neutral900,
-                            fontSize = 16.sp,
-                            lineHeight = 25.sp,
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)
-                        )
+                    if (m.text.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = if (user) GeoMeNowColors.Teal500 else Color(0xFFF4F4F4),
+                            modifier = Modifier.fillMaxWidth(if (user) .84f else .86f)
+                        ) {
+                            Text(
+                                m.text,
+                                color = if (user) Color.White else GeoMeNowColors.Neutral900,
+                                fontSize = 16.sp,
+                                lineHeight = 25.sp,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)
+                            )
+                        }
                     }
-                    if (!user && m.links.isNotEmpty()) {
+                    if (!user && m.properties.isNotEmpty()) {
+                        Column(
+                            Modifier.fillMaxWidth(.86f).padding(top = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            m.properties.forEach { property ->
+                                PropertyListRow(property = property, onClick = { onOpenProperty(property.id) })
+                            }
+                        }
+                    }
+                    if (!user && m.properties.isEmpty() && m.links.any { it.type == "listing" && it.targetId != null }) {
                         Column(Modifier.fillMaxWidth(.86f).padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             m.links.forEach { link ->
                                 if (link.type == "listing" && link.targetId != null) {
@@ -307,10 +384,12 @@ fun AiChatRoute(onBack: () -> Unit, onOpenProperty: (String) -> Unit, viewModel:
                 }
             }
         }
+        }
 
         val budgetChip = stringResource(R.string.ai_chip_budget)
         val mapChip = stringResource(R.string.ai_chip_map)
         val scheduleChip = stringResource(R.string.ai_chip_schedule)
+        val chipLabels = suggestions.ifEmpty { listOf(budgetChip, mapChip, scheduleChip) }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -318,17 +397,22 @@ fun AiChatRoute(onBack: () -> Unit, onOpenProperty: (String) -> Unit, viewModel:
                 .padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            listOf(
-                GeoIcons.Settings to budgetChip,
-                GeoIcons.Map to mapChip,
-                GeoIcons.Calendar to scheduleChip
-            ).forEach { (icon, label) ->
+            chipLabels.forEach { label ->
                 FilterChip(
                     selected = false,
-                    onClick = { text = label },
+                    onClick = {
+                        text = ""
+                        viewModel.send(label)
+                    },
+                    enabled = !isSending,
                     label = { Text(label, fontSize = 13.sp) },
                     leadingIcon = {
-                        Icon(icon, null, modifier = Modifier.size(16.dp), tint = GeoMeNowColors.Neutral600)
+                        Icon(
+                            GeoIcons.Chat,
+                            null,
+                            modifier = Modifier.size(16.dp),
+                            tint = GeoMeNowColors.Neutral600
+                        )
                     }
                 )
             }
@@ -389,4 +473,27 @@ fun AiChatRoute(onBack: () -> Unit, onOpenProperty: (String) -> Unit, viewModel:
 
 
 @Composable fun TopBar(title: String, onBack: () -> Unit, trailing: @Composable (() -> Unit)? = null) { Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) { IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null) }; Text(title, color = GeoMeNowColors.Neutral900, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f)); trailing?.invoke() } }
-@Composable private fun PropertyListRow(title: String, address: String, price: String, onClick: () -> Unit) { Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = GeoMeNowColors.Neutral100, modifier = Modifier.fillMaxWidth()) { Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(68.dp).background(GeoMeNowColors.Teal50, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Default.LocationOn, null, tint = GeoMeNowColors.Teal500) }; Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(title, fontWeight = FontWeight.Bold, color = GeoMeNowColors.Neutral900); Text(address, color = GeoMeNowColors.Neutral600, fontSize = 12.sp); Text(price, color = GeoMeNowColors.Teal700, fontWeight = FontWeight.Bold) }; Icon(Icons.Default.ChevronRight, null, tint = GeoMeNowColors.Neutral500) } } }
+@Composable
+private fun PropertyListRow(property: PropertySummary, onClick: () -> Unit) {
+    val price = property.priceLabel?.takeIf { it.isNotBlank() } ?: formatPriceLabel(property.price)
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = GeoMeNowColors.Neutral100,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            PropertyPhoto(
+                property = property,
+                contentDescription = property.title,
+                modifier = Modifier.size(68.dp).clip(RoundedCornerShape(12.dp))
+            )
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(property.title, fontWeight = FontWeight.Bold, color = GeoMeNowColors.Neutral900)
+                Text(property.address.orEmpty(), color = GeoMeNowColors.Neutral600, fontSize = 12.sp)
+                Text(price, color = GeoMeNowColors.Teal700, fontWeight = FontWeight.Bold)
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = GeoMeNowColors.Neutral500)
+        }
+    }
+}

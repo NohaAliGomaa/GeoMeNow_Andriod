@@ -41,9 +41,13 @@ class MessagingRepositoryImpl(
 
     override suspend fun uploadAttachment(
         conversationId: String,
-        fileName: String
+        fileName: String,
+        bytes: ByteArray?,
+        mimeType: String?
     ): DataResult<MessageAttachment> =
-        DataResultMapper.safeCall { dataSource.uploadAttachment(conversationId, fileName) }
+        DataResultMapper.safeCall {
+            dataSource.uploadAttachment(conversationId, fileName, bytes, mimeType)
+        }
 
     override suspend fun markRead(
         conversationId: String,

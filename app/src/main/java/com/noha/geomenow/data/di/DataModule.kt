@@ -1,9 +1,8 @@
 package com.noha.geomenow.data.di
 
 import android.content.Context
+import com.noha.geoarlearning.data.geomenow.datasource.BaangolDataSource
 import com.noha.geoarlearning.data.geomenow.datasource.GeoMeNowDataSource
-import com.noha.geoarlearning.data.geomenow.datasource.MockDataSource
-import com.noha.geoarlearning.data.geomenow.remote.mock.MockScenarioConfig
 import com.noha.geoarlearning.data.geomenow.repository.AgentRepositoryImpl
 import com.noha.geoarlearning.data.geomenow.repository.AiRepositoryImpl
 import com.noha.geoarlearning.data.geomenow.repository.ArExperienceRepositoryImpl
@@ -41,7 +40,7 @@ import javax.inject.Singleton
  * Hilt bindings for GeoMeNow data layer.
  *
  * Repositories depend on [GeoMeNowDataSource] only.
- * Swap [MockDataSource] for a Retrofit-backed source later without changing use cases.
+ * Production builds use [BaangolDataSource].
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -49,14 +48,9 @@ object DataModule {
 
     @Provides
     @Singleton
-    fun provideMockScenarioConfig(): MockScenarioConfig = MockScenarioConfig()
-
-    @Provides
-    @Singleton
     fun provideGeoMeNowDataSource(
-        @ApplicationContext context: Context,
-        scenario: MockScenarioConfig
-    ): GeoMeNowDataSource = MockDataSource(context, scenario)
+        @ApplicationContext context: Context
+    ): GeoMeNowDataSource = BaangolDataSource(context)
 
     @Provides
     @Singleton
@@ -121,5 +115,8 @@ object DataModule {
     @Provides
     @Singleton
     fun provideNotificationRepository(dataSource: GeoMeNowDataSource): NotificationRepository =
-        NotificationRepositoryImpl(dataSource)
+        NotificationRepositoryImpl(dataSource) {
+            (dataSource as? BaangolDataSource)?.observeNotificationStream()
+                ?: kotlinx.coroutines.flow.emptyFlow()
+        }
 }

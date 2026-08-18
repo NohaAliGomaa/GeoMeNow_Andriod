@@ -2,6 +2,7 @@ package com.noha.geomenow.presentation.ar
 
 import android.content.Context
 import android.opengl.GLSurfaceView
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.noha.geoar.core.ar.GeoArInitializationResult
@@ -17,13 +18,20 @@ import com.noha.geoarlearning.data.repository.MapNavigationRepository
 import com.noha.geoarlearning.data.repository.RouteRepository
 import com.noha.geoarlearning.domain.geomenow.model.property.Property
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
+import com.noha.geoarlearning.domain.geomenow.model.ar.CreateArSessionRequest
+import com.noha.geoarlearning.domain.geomenow.model.ar.EndArSessionRequest
+import com.noha.geoarlearning.domain.geomenow.repository.ArExperienceRepository
 import com.noha.geoarlearning.domain.geomenow.repository.PropertyRepository
+import com.noha.geoarlearning.domain.geomenow.result.DataResult
 import com.noha.geoarlearning.domain.geomenow.result.onError
 import com.noha.geoarlearning.domain.geomenow.result.onSuccess
+import com.noha.geoarlearning.domain.model.FilteredLocation
 import com.noha.geoarlearning.domain.model.Restaurant
 import com.noha.geoarlearning.presentation.ar.mapper.PropertyToArCardMapper
 import com.noha.geoarlearning.presentation.navigation.radar.RadarCategory
 import com.noha.geoarlearning.presentation.navigation.radar.RadarMarker
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +49,7 @@ class PropertyArViewModel(
     private val appContext: Context,
     private val locationRepository: LocationRepository,
     private val propertyRepository: PropertyRepository,
+    private val arExperienceRepository: ArExperienceRepository,
     private val arRepository: ARRepository,
     private val routeRepository: RouteRepository,
     private val mapNavigationRepository: MapNavigationRepository,
@@ -69,15 +78,27 @@ class PropertyArViewModel(
 
     fun pauseAr(surfaceView: GLSurfaceView?) = arRepository.pause(surfaceView)
 
-    fun closeAr() = arRepository.close()
+    fun closeAr() {
+        endBaangolArSession(arrived = _uiState.value.hasArrived)
+        arRepository.close()
+    }
 
     private var locationTrackingStarted = false
     private var cachedNearbyCards: List<NearbyRestaurantCard> = emptyList()
     private var latestNearbyProperties: List<PropertySummary> = emptyList()
+
+    /** Last catalog received from the API, unfiltered by radar radius. */
+    private var latestNearbyCatalog: List<PropertySummary> = emptyList()
+    private var lastNearbyFetchLat: Double? = null
+    private var lastNearbyFetchLng: Double? = null
+    private var lastNearbyFetchAtMillis = 0L
     private val visitedPropertyIds = mutableSetOf<String>()
     private var latestUserLat: Double? = null
     private var latestUserLng: Double? = null
     private var autoNavTriggered = false
+    private var activeArSessionId: String? = null
+    private var arSessionStartedAtMillis: Long = 0L
+    private var arSessionPropertyId: String? = null
 
     init {
         viewModelScope.launch {
@@ -321,6 +342,10 @@ class PropertyArViewModel(
             deviceHeadingDegrees = _uiState.value.cameraHeadingDegrees
                 ?: _uiState.value.headingDegrees.takeIf { AngleMath.isValidDegrees(it) }
         )
+        startBaangolArSession(
+            propertyId = property.id,
+            detectedCount = cachedNearbyCards.size
+        )
         // Seed live arrow state immediately (don't wait for the next GPS tick).
         arRepository.updateNavigation(
             bearingToWaypoint = bearing,
@@ -371,6 +396,7 @@ class PropertyArViewModel(
 
     /** Ends AR navigation and restores discovery without destroying the AR session. */
     fun stopNavigation() {
+        endBaangolArSession(arrived = _uiState.value.hasArrived)
         mapNavigationRepository.stopNavigation()
         arRepository.setDestinationCard(null)
         arRepository.returnToDiscovery(cachedNearbyCards)
@@ -403,6 +429,97 @@ class PropertyArViewModel(
         _uiState.update { it.copy(showDeveloperMode = !it.showDeveloperMode) }
     }
 
+    /**
+     * Filtered location emits on every fused-heading sample, which is orders of
+     * magnitude faster than the API's per-minute request budget. Nearby refreshes are
+     * therefore limited to meaningful movement or a periodic refresh; without this a
+     * single AR session exhausts the budget and every later call fails with HTTP 429.
+     */
+    private fun shouldFetchNearby(lat: Double, lng: Double): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val lastLat = lastNearbyFetchLat
+        val lastLng = lastNearbyFetchLng
+        val due = lastLat == null || lastLng == null ||
+            now - lastNearbyFetchAtMillis >= NEARBY_REFRESH_INTERVAL_MILLIS ||
+            GeoMath.horizontalDistanceMeters(
+                GeoPoint(lastLat, lastLng),
+                GeoPoint(lat, lng)
+            ) >= NEARBY_REFRESH_DISTANCE_METERS
+        if (due) {
+            lastNearbyFetchLat = lat
+            lastNearbyFetchLng = lng
+            lastNearbyFetchAtMillis = now
+        }
+        return due
+    }
+
+    private fun List<PropertySummary>.withDistancesFrom(point: GeoPoint): List<PropertySummary> =
+        map { property ->
+            val location = property.location ?: return@map property
+            property.copy(
+                distanceMeters = GeoMath.horizontalDistanceMeters(
+                    GeoPoint(point.latitude, point.longitude),
+                    GeoPoint(location.latitude, location.longitude, location.altitudeMeters)
+                )
+            )
+        }
+
+    private fun applyDiscoveryProperties(
+        properties: List<PropertySummary>,
+        filtered: FilteredLocation,
+        sensorHeading: Double
+    ) {
+        latestNearbyCatalog = properties
+        val nearby = properties.filter {
+            (it.distanceMeters ?: Double.MAX_VALUE) <= radarRadiusMeters
+        }
+        latestNearbyProperties = nearby
+
+        val arCards = nearby
+            .filter { (it.distanceMeters ?: Double.MAX_VALUE) <= arCardRadiusMeters }
+            .mapNotNull { property ->
+                runCatching { PropertyToArCardMapper.toNearbyCard(property) }.getOrNull()
+            }
+        val previousIds = cachedNearbyCards.map { it.id }.toSet()
+        val nextIds = arCards.map { it.id }.toSet()
+        cachedNearbyCards = arCards
+        // Always push cards to the renderer so discovery never stays stuck
+        // on "No properties within range" after GPS / catalog updates.
+        if (!_uiState.value.isNavigating) {
+            arRepository.setNearbyCards(arCards)
+        } else if (previousIds != nextIds) {
+            arRepository.setNearbyCards(arCards)
+        }
+
+        val heading = _uiState.value.cameraHeadingDegrees ?: sensorHeading
+        val markers = rebuildRadarMarkers(
+            properties = nearby,
+            headingDegrees = heading,
+            selectedId = _uiState.value.selectedProperty?.id
+                ?: _uiState.value.destination?.id
+                ?: _uiState.value.pendingNavigationPropertyId,
+            visibleCardIds = _uiState.value.visibleCardIds
+        )
+        _uiState.update {
+            it.copy(
+                nearbyProperties = nearby,
+                radarMarkers = markers,
+                horizontalAccuracyMeters = filtered.sample.horizontalAccuracyMeters,
+                headingDegrees = heading,
+                speedMetersPerSecond = filtered.speedMetersPerSecond,
+                loadError = null,
+                mode = when {
+                    it.isNavigating -> PropertyArMode.AR_NAVIGATING
+                    it.hasArrived -> PropertyArMode.AR_ARRIVED
+                    it.showDetailsOverlay -> PropertyArMode.AR_PROPERTY_SELECTED
+                    it.mode == PropertyArMode.AR_ERROR && it.routeError != null -> it.mode
+                    it.mode == PropertyArMode.AR_IDLE -> PropertyArMode.AR_DISCOVERY
+                    else -> it.mode
+                }
+            )
+        }
+    }
+
     private fun startLocationTrackingForDiscovery() {
         if (locationTrackingStarted) return
         locationTrackingStarted = true
@@ -415,92 +532,59 @@ class PropertyArViewModel(
                     .takeIf { AngleMath.isValidDegrees(it) } ?: 0.0
 
                 if (!_uiState.value.isNavigating) {
-                    propertyRepository.getNearby(
-                        lat = point.latitude,
-                        lng = point.longitude,
-                        radiusMeters = radarRadiusMeters.toInt(),
-                        limit = 50
-                    ).onSuccess { result ->
-                        val nearby = result.properties.filter {
-                            (it.distanceMeters ?: Double.MAX_VALUE) <= radarRadiusMeters
-                        }
-                        latestNearbyProperties = nearby
-
-                        val arCards = nearby
-                            .filter { (it.distanceMeters ?: Double.MAX_VALUE) <= arCardRadiusMeters }
-                            .mapNotNull { property ->
-                                runCatching { PropertyToArCardMapper.toNearbyCard(property) }.getOrNull()
-                            }
-                        val previousIds = cachedNearbyCards.map { it.id }.toSet()
-                        val nextIds = arCards.map { it.id }.toSet()
-                        cachedNearbyCards = arCards
-                        // Always push cards to the renderer so discovery never stays stuck
-                        // on "No properties within range" after GPS / catalog updates.
-                        if (!_uiState.value.isNavigating) {
-                            arRepository.setNearbyCards(arCards)
-                        } else if (previousIds != nextIds) {
-                            arRepository.setNearbyCards(arCards)
-                        }
-
-                        val heading = _uiState.value.cameraHeadingDegrees ?: sensorHeading
-                        val markers = rebuildRadarMarkers(
-                            properties = nearby,
-                            headingDegrees = heading,
-                            selectedId = _uiState.value.selectedProperty?.id
-                                ?: _uiState.value.destination?.id
-                                ?: _uiState.value.pendingNavigationPropertyId,
-                            visibleCardIds = _uiState.value.visibleCardIds
-                        )
-                        _uiState.update {
-                            it.copy(
-                                nearbyProperties = nearby,
-                                radarMarkers = markers,
-                                horizontalAccuracyMeters = filtered.sample.horizontalAccuracyMeters,
-                                headingDegrees = heading,
-                                speedMetersPerSecond = filtered.speedMetersPerSecond,
-                                loadError = null,
-                                mode = when {
-                                    it.isNavigating -> PropertyArMode.AR_NAVIGATING
-                                    it.hasArrived -> PropertyArMode.AR_ARRIVED
-                                    it.showDetailsOverlay -> PropertyArMode.AR_PROPERTY_SELECTED
-                                    it.mode == PropertyArMode.AR_ERROR && it.routeError != null -> it.mode
-                                    it.mode == PropertyArMode.AR_IDLE -> PropertyArMode.AR_DISCOVERY
-                                    else -> it.mode
-                                }
-                            )
-                        }
-                        tryStartPendingNavigation()
-                    }.onError { error ->
-                        _uiState.update {
-                            it.copy(
-                                mode = PropertyArMode.AR_ERROR,
-                                loadError = error.userMessage
-                            )
-                        }
-                    }
-                } else {
-                    // LIVE navigation updates — same path as GeoLearning ArNavigationViewModel.
-                    if (latestNearbyProperties.isEmpty()) {
+                    if (shouldFetchNearby(point.latitude, point.longitude)) {
                         propertyRepository.getNearby(
                             lat = point.latitude,
                             lng = point.longitude,
                             radiusMeters = radarRadiusMeters.toInt(),
                             limit = 50
                         ).onSuccess { result ->
+                            applyDiscoveryProperties(result.properties, filtered, sensorHeading)
+                            tryStartPendingNavigation()
+                        }.onError { error ->
+                            if (latestNearbyCatalog.isNotEmpty()) {
+                                applyDiscoveryProperties(
+                                    latestNearbyCatalog.withDistancesFrom(point),
+                                    filtered,
+                                    sensorHeading
+                                )
+                            } else {
+                                _uiState.update {
+                                    it.copy(
+                                        mode = PropertyArMode.AR_ERROR,
+                                        loadError = error.userMessage
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        // Between network refreshes the cached catalog is re-measured
+                        // locally so the radar and AR cards keep tracking the user.
+                        applyDiscoveryProperties(
+                            latestNearbyCatalog.withDistancesFrom(point),
+                            filtered,
+                            sensorHeading
+                        )
+                    }
+                } else {
+                    // LIVE navigation updates — same path as GeoLearning ArNavigationViewModel.
+                    if (latestNearbyProperties.isEmpty() &&
+                        shouldFetchNearby(point.latitude, point.longitude)
+                    ) {
+                        propertyRepository.getNearby(
+                            lat = point.latitude,
+                            lng = point.longitude,
+                            radiusMeters = radarRadiusMeters.toInt(),
+                            limit = 50
+                        ).onSuccess { result ->
+                            latestNearbyCatalog = result.properties
                             latestNearbyProperties = result.properties
                             cachedNearbyCards = result.properties
                                 .filter { (it.distanceMeters ?: Double.MAX_VALUE) <= arCardRadiusMeters }
                                 .mapNotNull { runCatching { PropertyToArCardMapper.toNearbyCard(it) }.getOrNull() }
                         }
                     } else {
-                        latestNearbyProperties = latestNearbyProperties.map { property ->
-                            val loc = property.location ?: return@map property
-                            val dist = GeoMath.horizontalDistanceMeters(
-                                GeoPoint(point.latitude, point.longitude),
-                                GeoPoint(loc.latitude, loc.longitude, loc.altitudeMeters)
-                            )
-                            property.copy(distanceMeters = dist)
-                        }
+                        latestNearbyProperties = latestNearbyProperties.withDistancesFrom(point)
                     }
 
                     val snapshot = mapNavigationRepository.updateLocation(filtered)
@@ -652,10 +736,60 @@ class PropertyArViewModel(
     )
 
     override fun onCleared() {
+        endBaangolArSession(arrived = _uiState.value.hasArrived)
         mapNavigationRepository.stopNavigation()
         arRepository.close()
         locationTrackingStarted = false
         super.onCleared()
+    }
+
+    private fun startBaangolArSession(propertyId: String, detectedCount: Int) {
+        viewModelScope.launch {
+            endBaangolArSession(arrived = false)
+            when (
+                val result = arExperienceRepository.createSession(
+                    CreateArSessionRequest(
+                        propertyId = propertyId,
+                        mode = "ar",
+                        detectedCount = detectedCount
+                    )
+                )
+            ) {
+                is DataResult.Success -> {
+                    activeArSessionId = result.data.sessionId
+                    arSessionStartedAtMillis = SystemClock.elapsedRealtime()
+                    arSessionPropertyId = propertyId
+                }
+                is DataResult.Error -> {
+                    activeArSessionId = null
+                    arSessionStartedAtMillis = 0L
+                    arSessionPropertyId = null
+                }
+            }
+        }
+    }
+
+    private fun endBaangolArSession(arrived: Boolean) {
+        val sessionId = activeArSessionId ?: return
+        activeArSessionId = null
+        val startedAt = arSessionStartedAtMillis
+        arSessionStartedAtMillis = 0L
+        arSessionPropertyId = null
+        val durationSeconds = if (startedAt > 0L) {
+            ((SystemClock.elapsedRealtime() - startedAt) / 1000L).toInt().coerceAtLeast(0)
+        } else {
+            null
+        }
+        viewModelScope.launch {
+            arExperienceRepository.endSession(
+                sessionId,
+                EndArSessionRequest(
+                    endedAt = OffsetDateTime.now(ZoneOffset.UTC).toString(),
+                    durationSeconds = durationSeconds,
+                    arrived = arrived
+                )
+            )
+        }
     }
 
     private fun rebuildRadarMarkers(
@@ -714,4 +848,9 @@ class PropertyArViewModel(
         category = "Property",
         imageUri = thumbnailUrl?.takeIf { it.isNotBlank() }
     )
+
+    private companion object {
+        const val NEARBY_REFRESH_DISTANCE_METERS = 50.0
+        const val NEARBY_REFRESH_INTERVAL_MILLIS = 30_000L
+    }
 }

@@ -47,6 +47,7 @@ import com.noha.geoarlearning.domain.geomenow.model.viewing.ViewingAvailability
 import com.noha.geoarlearning.domain.geomenow.model.viewing.ViewingDayAvailability
 import com.noha.geoarlearning.domain.geomenow.model.viewing.ViewingTimeSlot
 import com.noha.geomenow.designsystem.component.GeoPrimaryButton
+import com.noha.geomenow.designsystem.component.GeoPullToRefresh
 import com.noha.geomenow.designsystem.icon.GeoIcons
 import com.noha.geomenow.designsystem.theme.GeoMeNowColors
 import com.noha.geomenow.designsystem.theme.GeoMeNowShapes
@@ -159,9 +160,14 @@ fun ScheduleStep1Screen(
             stepLabel = stringResource(R.string.schedule_step1_label)
         )
 
+        GeoPullToRefresh(
+            isRefreshing = state.isLoading,
+            onRefresh = onRetry,
+            modifier = Modifier.weight(1f)
+        ) {
         Column(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = GeoMeNowSpacing.ScreenHorizontal),
             verticalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp4)
@@ -278,6 +284,7 @@ fun ScheduleStep1Screen(
                 )
             }
             Spacer(modifier = Modifier.height(GeoMeNowSpacing.Sp2))
+        }
         }
 
         Column(

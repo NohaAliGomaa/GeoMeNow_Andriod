@@ -1,5 +1,7 @@
 package com.noha.geomenow.presentation.messages
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -21,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -36,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +63,7 @@ import com.noha.geomenow.designsystem.component.GeoErrorState
 import com.noha.geomenow.designsystem.component.GeoGhostButton
 import com.noha.geomenow.designsystem.component.GeoLoadingState
 import com.noha.geomenow.designsystem.component.GeoPrimaryButton
+import com.noha.geomenow.designsystem.component.GeoPullToRefresh
 import com.noha.geomenow.designsystem.component.GeoSecondaryButton
 import com.noha.geomenow.designsystem.component.formatPriceLabel
 import com.noha.geomenow.designsystem.icon.GeoIcons
@@ -81,6 +86,20 @@ fun AgentChatRoute(
     viewModel: AgentChatViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val attachLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val resolver = context.contentResolver
+        val mimeType = resolver.getType(uri)
+        val name = resolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
+        } ?: "attachment"
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@rememberLauncherForActivityResult
+        viewModel.uploadAttachment(name, bytes, mimeType)
+    }
 
     LaunchedEffect(conversationId) {
         viewModel.load(conversationId)
@@ -94,6 +113,17 @@ fun AgentChatRoute(
         onOpenArView = onOpenArView,
         onNavigate = onNavigate,
         onSend = viewModel::send,
+        onAttach = {
+            attachLauncher.launch(
+                arrayOf(
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp",
+                    "image/gif",
+                    "application/pdf"
+                )
+            )
+        },
         onRetry = viewModel::retry
     )
 }
@@ -107,6 +137,7 @@ private fun AgentChatScreen(
     onOpenArView: (propertyId: String) -> Unit,
     onNavigate: (propertyId: String) -> Unit,
     onSend: (String) -> Unit,
+    onAttach: () -> Unit,
     onRetry: () -> Unit
 ) {
     var text by remember { mutableStateOf("") }
@@ -119,28 +150,40 @@ private fun AgentChatScreen(
             .background(GeoMeNowColors.White)
     ) {
         when {
-            state.loading -> {
+            state.loading && conversation == null -> {
                 AgentChatBackBar(onBack = onBack)
-                GeoLoadingState(
-                    modifier = Modifier.weight(1f),
-                    message = stringResource(R.string.agent_chat_loading)
-                )
+                GeoPullToRefresh(
+                    isRefreshing = false,
+                    onRefresh = onRetry,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    GeoLoadingState(
+                        modifier = Modifier.fillMaxSize(),
+                        message = stringResource(R.string.agent_chat_loading)
+                    )
+                }
             }
             state.error != null && conversation == null -> {
                 AgentChatBackBar(onBack = onBack)
-                GeoErrorState(
-                    message = state.error,
-                    onRetry = onRetry,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(GeoMeNowSpacing.Sp5)
-                )
+                GeoPullToRefresh(
+                    isRefreshing = false,
+                    onRefresh = onRetry,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    GeoErrorState(
+                        message = state.error,
+                        onRetry = onRetry,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(GeoMeNowSpacing.Sp5)
+                    )
+                }
             }
             conversation != null -> {
                 AgentChatHeader(
                     conversation = conversation,
                     onBack = onBack,
-                    onCall = { /* mock: no dialer wired */ }
+                    onCall = { /* phone dialer is not wired */ }
                 )
 
                 PropertySummaryCard(
@@ -157,12 +200,18 @@ private fun AgentChatScreen(
                     )
                 }
 
-                MessageList(
-                    messages = state.messages,
-                    modifier = Modifier.weight(1f),
-                    onOpenProperty = onOpenProperty,
-                    onOpenArView = onOpenArView
-                )
+                GeoPullToRefresh(
+                    isRefreshing = state.loading,
+                    onRefresh = onRetry,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    MessageList(
+                        messages = state.messages,
+                        modifier = Modifier.fillMaxSize(),
+                        onOpenProperty = onOpenProperty,
+                        onOpenArView = onOpenArView
+                    )
+                }
 
                 if (state.error != null) {
                     Surface(
@@ -193,13 +242,23 @@ private fun AgentChatScreen(
                 QuickActionChips(
                     onSchedule = { propertyId?.let(onSchedule) },
                     onLaunchAr = { propertyId?.let(onOpenArView) },
-                    onFloorPlan = { /* attachment preview not wired in mock */ }
+                    onFloorPlan = { /* attachment preview is not wired */ }
                 )
+
+                if (state.uploading) {
+                    LinearProgressIndicator(
+                        progress = { state.uploadProgress ?: 0.3f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    )
+                }
 
                 ChatInputBar(
                     text = text,
                     onTextChange = { text = it },
-                    sending = state.sending,
+                    sending = state.sending || state.uploading,
+                    onAttach = onAttach,
                     onSend = {
                         val outgoing = text.trim()
                         if (outgoing.isNotEmpty()) {
@@ -349,14 +408,28 @@ private fun PropertySummaryCard(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.Top
         ) {
-            Image(
-                painter = painterResource(PropertyImageResolver.drawableResFor(property.id)),
-                contentDescription = property.title,
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop
-            )
+            val networkUrl = PropertyImageResolver.networkUrlOrNull(property.thumbnailUrl)
+            if (networkUrl != null) {
+                coil.compose.AsyncImage(
+                    model = networkUrl,
+                    contentDescription = property.title,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Crop,
+                    fallback = painterResource(PropertyImageResolver.drawableResFor(property.id)),
+                    error = painterResource(PropertyImageResolver.drawableResFor(property.id))
+                )
+            } else {
+                Image(
+                    painter = painterResource(PropertyImageResolver.drawableResFor(property.id)),
+                    contentDescription = property.title,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Crop
+                )
+            }
 
             Column(modifier = Modifier.padding(start = 12.dp)) {
                 Text(
@@ -722,6 +795,7 @@ private fun ChatInputBar(
     text: String,
     onTextChange: (String) -> Unit,
     sending: Boolean,
+    onAttach: () -> Unit,
     onSend: () -> Unit
 ) {
     Row(
@@ -730,7 +804,7 @@ private fun ChatInputBar(
             .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = { /* attach not wired in mock */ }) {
+        IconButton(onClick = onAttach, enabled = !sending) {
             Icon(
                 imageVector = GeoIcons.Attach,
                 contentDescription = stringResource(R.string.agent_chat_attach),
@@ -758,7 +832,7 @@ private fun ChatInputBar(
             )
         )
 
-        IconButton(onClick = { /* mic not wired in mock */ }) {
+        IconButton(onClick = { /* voice input is not wired */ }) {
             Icon(
                 imageVector = GeoIcons.Mic,
                 contentDescription = stringResource(R.string.agent_chat_mic),

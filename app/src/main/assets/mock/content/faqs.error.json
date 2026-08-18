@@ -1,7 +1,0 @@
-{
-  "error": {
-    "code": "internal_error",
-    "message": "Unable to load help content."
-  },
-  "_http_status": 500
-}

@@ -1,6 +1,5 @@
 package com.noha.geomenow.designsystem.component
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,8 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -32,13 +29,14 @@ import com.noha.geoarlearning.R
 import com.noha.geoarlearning.domain.geomenow.model.common.Money
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertyBadge
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
+import com.noha.geoarlearning.domain.geomenow.model.property.PropertyType
 import com.noha.geomenow.designsystem.icon.GeoIcons
 import com.noha.geomenow.designsystem.theme.GeoChipTone
 import com.noha.geomenow.designsystem.theme.GeoMeNowColors
 import com.noha.geomenow.designsystem.theme.GeoMeNowShapes
 import com.noha.geomenow.designsystem.theme.GeoMeNowSpacing
 import com.noha.geomenow.designsystem.theme.GeoMeNowType
-import com.noha.geomenow.presentation.common.PropertyImageResolver
+import com.noha.geomenow.presentation.common.PropertyPhoto
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -71,14 +69,13 @@ fun GeoPropertyListingCard(
                     .fillMaxWidth()
                     .height(184.dp)
             ) {
-                Image(
-                    painter = painterResource(PropertyImageResolver.drawableResFor(property)),
+                PropertyPhoto(
+                    property = property,
                     contentDescription = stringResource(
                         R.string.search_open_property_content_description,
                         property.title
                     ),
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+                    modifier = Modifier.fillMaxSize()
                 )
                 Box(
                     modifier = Modifier
@@ -207,15 +204,17 @@ fun PropertySpecsRow(property: PropertySummary) {
         property.beds?.let { SpecItem(GeoIcons.Bed, stringResource(R.string.home_beds, it)) }
         property.baths?.let { SpecItem(GeoIcons.Bath, stringResource(R.string.home_baths, it)) }
         property.sqft?.let { SpecItem(GeoIcons.Sqft, stringResource(R.string.home_sqft, it)) }
-        Surface(shape = GeoMeNowShapes.Pill, color = GeoMeNowColors.Teal50) {
-            Text(
-                text = property.propertyType.name.lowercase(Locale.getDefault()).replaceFirstChar {
-                    it.titlecase(Locale.getDefault())
-                },
-                modifier = Modifier.padding(horizontal = GeoMeNowSpacing.Sp2, vertical = GeoMeNowSpacing.Sp1),
-                style = GeoMeNowType.Caption,
-                color = GeoMeNowColors.Teal700
-            )
+        val typeLabel = property.propertyTypeName?.takeIf { it.isNotBlank() }
+            ?: propertyTypeLabel(property.propertyType)
+        if (typeLabel != null) {
+            Surface(shape = GeoMeNowShapes.Pill, color = GeoMeNowColors.Teal50) {
+                Text(
+                    text = typeLabel,
+                    modifier = Modifier.padding(horizontal = GeoMeNowSpacing.Sp2, vertical = GeoMeNowSpacing.Sp1),
+                    style = GeoMeNowType.Caption,
+                    color = GeoMeNowColors.Teal700
+                )
+            }
         }
     }
 }
@@ -247,3 +246,8 @@ fun formatPriceLabel(price: Money): String {
 }
 
 private fun oneDecimal(value: Double): String = String.format(Locale.US, "%.1f", value)
+
+private fun propertyTypeLabel(type: PropertyType): String? =
+    type.name.lowercase(Locale.getDefault())
+        .replaceFirstChar { it.titlecase(Locale.getDefault()) }
+        .takeIf { type != PropertyType.UNKNOWN }

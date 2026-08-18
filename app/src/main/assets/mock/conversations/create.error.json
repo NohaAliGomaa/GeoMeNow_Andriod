@@ -1,7 +1,0 @@
-{
-  "error": {
-    "code": "not_found",
-    "message": "Property or agent not found."
-  },
-  "_http_status": 404
-}

@@ -7,8 +7,8 @@ import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertyType
 
 /**
- * Resolves property photos to bundled drawables.
- * Mock CDN URLs (cdn.geomenow.com) do not resolve at runtime — always prefer local assets.
+ * Resolves a local placeholder photo when a listing has no usable image URL.
+ * Live Baangol image URLs are preferred via [networkUrlOrNull].
  */
 object PropertyImageResolver {
 
@@ -23,7 +23,14 @@ object PropertyImageResolver {
                 R.drawable.property_garden_loft
             propertyType == PropertyType.CONDO || propertyType == PropertyType.TOWNHOUSE ->
                 R.drawable.property_maple
-            else -> R.drawable.property_riverside
+            else -> {
+                val pool = intArrayOf(
+                    R.drawable.property_riverside,
+                    R.drawable.property_garden_loft,
+                    R.drawable.property_maple
+                )
+                pool[kotlin.math.abs(propertyId.hashCode()) % pool.size]
+            }
         }
 
     @DrawableRes
@@ -35,13 +42,17 @@ object PropertyImageResolver {
         drawableResFor(property.id, PropertyType.UNKNOWN)
 
     /**
-     * Prefer a real http(s) URL only when it is not the mock CDN host.
-     * Otherwise return null so UI/AR uses [drawableResFor].
+     * Prefer a real http(s) URL. Skip the retired demo CDN host so Coil does not
+     * request a host that no longer exists.
      */
     fun networkUrlOrNull(thumbnailUrl: String?): String? {
         val url = thumbnailUrl?.takeIf { it.isNotBlank() } ?: return null
         if (url.contains("cdn.geomenow.com", ignoreCase = true)) return null
-        if (url.startsWith("http://") || url.startsWith("https://")) return url
+        if (url.startsWith("http://", ignoreCase = true) ||
+            url.startsWith("https://", ignoreCase = true)
+        ) {
+            return url
+        }
         return null
     }
 }

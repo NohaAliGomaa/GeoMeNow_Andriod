@@ -7,7 +7,6 @@ import com.noha.geoarlearning.domain.geomenow.model.common.PaginatedResponse
 import com.noha.geoarlearning.domain.geomenow.model.home.HistoryEventRequest
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
 import com.noha.geoarlearning.domain.geomenow.model.saved.SavePropertyResult
-import com.noha.geoarlearning.domain.geomenow.model.user.AvatarUploadResult
 import com.noha.geoarlearning.domain.geomenow.model.user.DevicePermissions
 import com.noha.geoarlearning.domain.geomenow.model.user.UpdateUserRequest
 import com.noha.geoarlearning.domain.geomenow.model.user.User
@@ -24,8 +23,15 @@ class UserRepositoryImpl(
     override suspend fun updateMe(request: UpdateUserRequest): DataResult<User> =
         DataResultMapper.safeCall { dataSource.updateMe(request) }
 
-    override suspend fun uploadAvatar(fileName: String): DataResult<AvatarUploadResult> =
-        DataResultMapper.safeCall { dataSource.uploadAvatar(fileName) }
+    override suspend fun uploadAvatar(
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String?
+    ): DataResult<User> =
+        DataResultMapper.safeCall { dataSource.uploadAvatar(fileName, bytes, mimeType) }
+
+    override suspend fun removeAvatar(): DataResult<User> =
+        DataResultMapper.safeCall { dataSource.removeAvatar() }
 
     override suspend fun getPreferences(): DataResult<UserPreferences> =
         DataResultMapper.safeCall { dataSource.getPreferences() }

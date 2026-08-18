@@ -103,16 +103,8 @@ val singleTopOptions = navOptions {
     launchSingleTop = true
 }
 
-/** Maps property IDs to mock conversation fixtures (c_lumina, c_riverside, …). */
-fun conversationIdForProperty(propertyId: String): String = when {
-    propertyId.contains("riverside", ignoreCase = true) -> "c_riverside"
-    propertyId.contains("lumina", ignoreCase = true) -> "c_lumina"
-    propertyId.contains("marina", ignoreCase = true) -> "c_lumina"
-    else -> "c_lumina"
-}
+/** Opens agent chat for a property by creating/finding the live conversation. */
+fun conversationIdForProperty(propertyId: String): String = "property:$propertyId"
 
-fun conversationIdForAgent(agentId: String): String = when {
-    agentId.contains("james", ignoreCase = true) -> "c_riverside"
-    agentId.contains("sarah", ignoreCase = true) -> "c_lumina"
-    else -> "c_lumina"
-}
+/** Opens agent chat for an agent by property association when only the agent id is known. */
+fun conversationIdForAgent(agentId: String): String = "agent:$agentId"

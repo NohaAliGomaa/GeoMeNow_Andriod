@@ -1,7 +1,0 @@
-{
-  "error": {
-    "code": "not_found",
-    "message": "Viewing not found."
-  },
-  "_http_status": 404
-}

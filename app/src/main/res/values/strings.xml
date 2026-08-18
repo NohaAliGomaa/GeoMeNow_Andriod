@@ -84,7 +84,8 @@
     <string name="home_continue_subtitle">Pick up where your AR walk left off</string>
     <string name="home_ar_history">AR History</string>
     <string name="home_nearby_properties">Nearby Properties</string>
-    <string name="home_nearby_subtitle">Live GPS · %1$d listings within 1 mile</string>
+    <string name="home_nearby_subtitle">Live GPS · %1$d listings within %2$s mi</string>
+    <string name="home_nearby_subtitle_nearest">Live GPS · %1$d nearest listings</string>
     <string name="home_view_all">View All</string>
     <string name="home_continue">Continue</string>
     <string name="home_ar">AR</string>
@@ -279,6 +280,7 @@
     <string name="schedule_cancellation_short">Free cancellation up to 24 hours before the visit.</string>
     <string name="schedule_selected_slot">Selected Slot</string>
     <string name="schedule_no_slot_selected">No date or time selected.</string>
+    <string name="schedule_no_slots">No available times for this date.</string>
     <string name="schedule_continue">Continue</string>
     <string name="schedule_cancel_viewing">Cancel Viewing</string>
     <string name="schedule_edit">Edit</string>
@@ -530,6 +532,11 @@
     <string name="profile_edit_interests_title">Interests</string>
     <string name="profile_edit_types_title">Property types</string>
     <string name="profile_edit_subtitle">Update only this preference. Your other profile settings stay unchanged.</string>
+    <string name="profile_edit_name_title">Edit name</string>
+    <string name="profile_name_label">Full name</string>
+    <string name="profile_avatar_actions_body">Choose a new profile photo or remove the current one.</string>
+    <string name="profile_upload_photo">Upload photo</string>
+    <string name="profile_remove_photo">Remove photo</string>
     <string name="profile_edit_save">Save</string>
     <string name="profile_edit_saving">Saving…</string>
     <string name="profile_edit_cancel">Cancel</string>
@@ -723,6 +730,7 @@
     <string name="messages_property_conversations">Property Conversations</string>
     <string name="messages_unread_count">%1$d unread</string>
     <string name="messages_upcoming_viewings">Upcoming Viewings</string>
+    <string name="messages_viewing_calendar_empty">No confirmed or pending appointments on this date.</string>
     <string name="messages_see_all">See All</string>
     <string name="messages_view">View</string>
     <string name="messages_verified_agent">Verified Agent</string>
@@ -736,6 +744,11 @@
     <string name="messages_time_yesterday">Yesterday</string>
     <string name="messages_conversation_content_description">Conversation with %1$s about %2$s</string>
     <string name="messages_unread_content_description">%1$d unread messages</string>
+    <string name="viewing_status_requested">Requested</string>
+    <string name="viewing_status_pending">Pending</string>
+    <string name="viewing_status_confirmed">Confirmed</string>
+    <string name="viewing_status_cancelled">Cancelled</string>
+    <string name="viewing_status_completed">Completed</string>
 
     <string name="tab_home">Home</string>
     <string name="tab_explore">Explore</string>
@@ -805,4 +818,21 @@
     <string name="property_preview_body">%1$s is ready to explore. Open the full property details or start navigation.</string>
     <string name="search_filters">Filters</string>
     <string name="search_filters_body">Use the search controls to refine property type, budget, beds, and location.</string>
+
+    <string name="home_price_period_month">mo</string>
+    <string name="home_price_period_year">yr</string>
+    <string name="home_price_period_week">wk</string>
+    <string name="ar_no_properties_in_range">No properties within range</string>
+    <string name="ar_in_view">%1$d in view — tap a property</string>
+    <string name="ar_in_radius">%1$d in %2$dm — look around</string>
+    <string name="ar_on_radar">%1$d on radar — move closer for AR cards</string>
+    <string name="ar_arrived_anchored">You have arrived! Property card is anchored.</string>
+    <string name="ar_arrived_improving">Arrived — improving accuracy for anchor…</string>
+    <string name="ar_follow_arrow">Follow the arrow to %1$d m</string>
+    <string name="ar_improving_gps">Improving GPS accuracy…</string>
+
+    <string name="property_details_agent_section">Agent</string>
+    <string name="property_details_property_type">Property Type</string>
+    <string name="property_details_listing_type">Listing Type</string>
+    <string name="property_details_city">City</string>
 </resources>

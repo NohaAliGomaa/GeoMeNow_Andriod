@@ -1,7 +1,0 @@
-{
-  "_endpoint": "PUT /me/saved-properties/{propertyId}",
-  "_http_status": 200,
-  "data": {
-    "saved": true
-  }
-}

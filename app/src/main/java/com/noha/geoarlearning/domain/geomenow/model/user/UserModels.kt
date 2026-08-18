@@ -28,7 +28,11 @@ data class User(
     val email: String,
     val avatarUrl: String? = null,
     val membership: Membership? = null,
-    val locale: String = "en-US"
+    val locale: String = "en-US",
+    val phone: String? = null,
+    /** Server-reported counts. Null when the backend does not supply them. */
+    val savedCount: Int? = null,
+    val arSessionCount: Int? = null
 )
 
 /**

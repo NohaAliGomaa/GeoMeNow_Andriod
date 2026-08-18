@@ -1,7 +1,0 @@
-{
-  "error": {
-    "code": "validation_error",
-    "message": "Unknown action."
-  },
-  "_http_status": 400
-}

@@ -3,9 +3,9 @@ package com.noha.geomenow.presentation.property
 import android.content.Intent
 import androidx.compose.ui.platform.LocalContext
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,10 +57,12 @@ import com.noha.geoarlearning.domain.geomenow.model.property.PropertyAiInsight
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertyAiMetric
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertyBadge
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertyMedia
+import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertyType
 import com.noha.geomenow.designsystem.component.GeoIconButton
 import com.noha.geomenow.designsystem.component.GeoIconButtonVariant
 import com.noha.geomenow.designsystem.component.GeoPrimaryButton
+import com.noha.geomenow.designsystem.component.GeoPullToRefresh
 import com.noha.geomenow.designsystem.component.GeoSecondaryButton
 import com.noha.geomenow.designsystem.component.GeoStatusChip
 import com.noha.geomenow.designsystem.icon.GeoIcons
@@ -70,6 +72,8 @@ import com.noha.geomenow.designsystem.theme.GeoMeNowShapes
 import com.noha.geomenow.designsystem.theme.GeoMeNowSpacing
 import com.noha.geomenow.designsystem.theme.GeoMeNowTheme
 import com.noha.geomenow.designsystem.theme.GeoMeNowType
+import com.noha.geomenow.presentation.common.PropertyImageResolver
+import coil.compose.AsyncImage
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -78,6 +82,7 @@ fun PropertyDetailsRoute(
     onBack: () -> Unit,
     onBackToAr: () -> Unit,
     onNavigate: (String) -> Unit,
+    onOpenProperty: (String) -> Unit,
     onContactAgent: (String) -> Unit,
     onScheduleViewing: (String) -> Unit,
     viewModel: PropertyDetailsViewModel = hiltViewModel()
@@ -88,6 +93,7 @@ fun PropertyDetailsRoute(
         onBack = onBack,
         onBackToAr = onBackToAr,
         onNavigate = onNavigate,
+        onOpenProperty = onOpenProperty,
         onContactAgent = onContactAgent,
         onScheduleViewing = onScheduleViewing,
         onSave = viewModel::toggleSaved,
@@ -101,6 +107,7 @@ fun PropertyDetailsScreen(
     onBack: () -> Unit,
     onBackToAr: () -> Unit,
     onNavigate: (String) -> Unit,
+    onOpenProperty: (String) -> Unit,
     onContactAgent: (String) -> Unit,
     onScheduleViewing: (String) -> Unit,
     onSave: () -> Unit,
@@ -118,21 +125,26 @@ fun PropertyDetailsScreen(
                     property = property,
                     onBackToAr = onBackToAr,
                     onNavigate = { onNavigate(property.id) },
-                    onContactAgent = { onContactAgent(property.agent?.id ?: property.id) }
+                    onContactAgent = { onContactAgent(property.id) }
                 )
             }
         }
     ) { padding ->
+        GeoPullToRefresh(
+            isRefreshing = state.isLoading && property != null,
+            onRefresh = onRetry,
+            modifier = Modifier.padding(padding)
+        ) {
         when {
-            state.isLoading -> PropertyLoading(modifier = Modifier.padding(padding))
-            state.errorMessage != null -> PropertyError(
+            state.isLoading && property == null -> PropertyLoading()
+            state.errorMessage != null && property == null -> PropertyError(
                 message = state.errorMessage,
-                onRetry = onRetry,
-                modifier = Modifier.padding(padding)
+                onRetry = onRetry
             )
-            property == null -> PropertyEmpty(modifier = Modifier.padding(padding))
+            property == null -> PropertyEmpty()
             else -> PropertyContent(
                 property = property,
+                similarProperties = state.similarProperties,
                 onBack = onBack,
                 onShare = {
                     val shareText = "${property.title} — ${property.address}\nhttps://geomenow.app/property/${property.id}"
@@ -148,8 +160,11 @@ fun PropertyDetailsScreen(
                 },
                 onSave = onSave,
                 onScheduleViewing = { onScheduleViewing(property.id) },
-                modifier = Modifier.padding(padding)
+                onOpenProperty = onOpenProperty,
+                onNavigate = onNavigate,
+                onBackToAr = onBackToAr
             )
+        }
         }
     }
 }
@@ -157,10 +172,14 @@ fun PropertyDetailsScreen(
 @Composable
 private fun PropertyContent(
     property: Property,
+    similarProperties: List<PropertySummary>,
     onBack: () -> Unit,
     onShare: () -> Unit,
     onSave: () -> Unit,
     onScheduleViewing: () -> Unit,
+    onOpenProperty: (String) -> Unit,
+    onNavigate: (String) -> Unit,
+    onBackToAr: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -170,7 +189,7 @@ private fun PropertyContent(
             .padding(bottom = GeoMeNowSpacing.Sp6),
         verticalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp4)
     ) {
-        PropertyHero(property = property, onBack = onBack, onShare = onShare, onSave = onSave)
+        PropertyHero(property = property, onBack = onBack, onShare = onShare, onSave = onSave, onMap = { onNavigate(property.id) }, onAr = onBackToAr)
         Column(
             modifier = Modifier.padding(horizontal = GeoMeNowSpacing.Sp4),
             verticalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp4)
@@ -179,11 +198,15 @@ private fun PropertyContent(
             PropertyStats(property = property)
             property.ai?.let { PropertyAiCard(ai = it) }
             PropertyDescription(property = property)
+            property.agent?.let { AgentSection(agent = it) }
             TourCard(property = property)
             GallerySection(property = property)
             AmenitiesSection(property = property)
-            NeighborhoodSection()
-            MoreArBuildingsSection()
+            NeighborhoodSection(property = property)
+            MoreArBuildingsSection(
+                properties = similarProperties,
+                onOpenProperty = onOpenProperty
+            )
             GeoPrimaryButton(
                 text = stringResource(R.string.property_details_schedule_viewing),
                 onClick = onScheduleViewing,
@@ -198,22 +221,41 @@ private fun PropertyHero(
     property: Property,
     onBack: () -> Unit,
     onShare: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    onMap: () -> Unit = {},
+    onAr: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(260.dp)
     ) {
-        Image(
-            painter = painterResource(property.thumbnailRes()),
-            contentDescription = stringResource(
-                R.string.property_details_image_content_description,
-                property.title
-            ),
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
+        val heroUrl = PropertyImageResolver.networkUrlOrNull(
+            property.media.images.firstOrNull()?.url
         )
+        if (heroUrl != null) {
+            AsyncImage(
+                model = heroUrl,
+                contentDescription = stringResource(
+                    R.string.property_details_image_content_description,
+                    property.title
+                ),
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                fallback = painterResource(PropertyImageResolver.drawableResFor(property)),
+                error = painterResource(PropertyImageResolver.drawableResFor(property))
+            )
+        } else {
+            Image(
+                painter = painterResource(PropertyImageResolver.drawableResFor(property)),
+                contentDescription = stringResource(
+                    R.string.property_details_image_content_description,
+                    property.title
+                ),
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -266,15 +308,15 @@ private fun PropertyHero(
             horizontalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp2)
         ) {
             GeoIconButton(
-                icon = GeoIcons.ArView,
-                contentDescription = stringResource(R.string.property_details_3d_tour),
-                onClick = {},
+                icon = GeoIcons.Map,
+                contentDescription = stringResource(R.string.property_details_view_map),
+                onClick = onMap,
                 variant = GeoIconButtonVariant.OnMedia
             )
             GeoIconButton(
-                icon = GeoIcons.Apartment,
-                contentDescription = stringResource(R.string.property_details_enter_3d_tour),
-                onClick = {},
+                icon = GeoIcons.ArView,
+                contentDescription = stringResource(R.string.property_details_ar_ready),
+                onClick = onAr,
                 variant = GeoIconButtonVariant.OnMedia
             )
         }
@@ -490,15 +532,29 @@ private fun GallerySection(property: Property) {
             action = stringResource(R.string.property_details_see_all)
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp2)) {
-            items(property.media.images.ifEmpty { listOf(null, null, null) }) {
-                Image(
-                    painter = painterResource(R.drawable.property_riverside),
-                    contentDescription = stringResource(R.string.property_details_gallery_image_content_description),
-                    modifier = Modifier
-                        .size(width = 96.dp, height = 72.dp)
-                        .clip(GeoMeNowShapes.Medium),
-                    contentScale = ContentScale.Crop
-                )
+            items(property.media.images.ifEmpty { listOf(null) }) { image ->
+                val networkUrl = image?.let { PropertyImageResolver.networkUrlOrNull(it.url) }
+                if (networkUrl != null) {
+                    AsyncImage(
+                        model = networkUrl,
+                        contentDescription = stringResource(R.string.property_details_gallery_image_content_description),
+                        modifier = Modifier
+                            .size(width = 96.dp, height = 72.dp)
+                            .clip(GeoMeNowShapes.Medium),
+                        contentScale = ContentScale.Crop,
+                        fallback = painterResource(PropertyImageResolver.drawableResFor(property)),
+                        error = painterResource(PropertyImageResolver.drawableResFor(property))
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(PropertyImageResolver.drawableResFor(property)),
+                        contentDescription = stringResource(R.string.property_details_gallery_image_content_description),
+                        modifier = Modifier
+                            .size(width = 96.dp, height = 72.dp)
+                            .clip(GeoMeNowShapes.Medium),
+                        contentScale = ContentScale.Crop
+                    )
+                }
             }
         }
     }
@@ -555,27 +611,99 @@ private fun AmenityChip(label: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun NeighborhoodSection() {
+private fun AgentSection(agent: com.noha.geoarlearning.domain.geomenow.model.agent.Agent) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = GeoMeNowShapes.Medium,
+        color = MaterialTheme.colorScheme.surfaceVariant
+    ) {
+        Row(
+            modifier = Modifier.padding(GeoMeNowSpacing.Sp4),
+            horizontalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp3),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val avatarUrl = PropertyImageResolver.networkUrlOrNull(agent.avatarUrl)
+            if (avatarUrl != null) {
+                AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = agent.name,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = agent.name.take(1).uppercase(Locale.getDefault()),
+                        style = GeoMeNowType.HeadingS,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = agent.name,
+                    style = GeoMeNowType.HeadingS,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                agent.title?.let {
+                    Text(
+                        text = it,
+                        style = GeoMeNowType.Caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                agent.rating?.let {
+                    Text(
+                        text = "★ ${String.format(Locale.US, "%.1f", it)}",
+                        style = GeoMeNowType.Caption,
+                        color = GeoMeNowColors.Teal500
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NeighborhoodSection(property: Property) {
     Column(verticalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp2)) {
         SectionTitle(
             title = stringResource(R.string.property_details_neighborhood),
             action = stringResource(R.string.property_details_view_map)
         )
-        Surface(
+        val propertyLatLng = com.google.android.gms.maps.model.LatLng(
+            property.location.latitude,
+            property.location.longitude
+        )
+        val cameraPositionState = com.google.maps.android.compose.rememberCameraPositionState {
+            position = com.google.android.gms.maps.model.CameraPosition.fromLatLngZoom(propertyLatLng, 15f)
+        }
+        com.google.maps.android.compose.GoogleMap(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(130.dp),
-            shape = GeoMeNowShapes.Large,
-            color = GeoMeNowColors.Teal50
+                .height(130.dp)
+                .clip(GeoMeNowShapes.Large),
+            cameraPositionState = cameraPositionState,
+            uiSettings = com.google.maps.android.compose.MapUiSettings(
+                zoomControlsEnabled = false,
+                scrollGesturesEnabled = false,
+                zoomGesturesEnabled = false,
+                tiltGesturesEnabled = false,
+                rotationGesturesEnabled = false
+            )
         ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = GeoIcons.Map,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(44.dp)
-                )
-            }
+            com.google.maps.android.compose.Marker(
+                state = com.google.maps.android.compose.MarkerState(position = propertyLatLng),
+                title = property.title
+            )
         }
         val pois = listOf(
             R.string.property_details_poi_dining to R.string.property_details_poi_dining_meta,
@@ -605,7 +733,11 @@ private fun NeighborhoodSection() {
 }
 
 @Composable
-private fun MoreArBuildingsSection() {
+private fun MoreArBuildingsSection(
+    properties: List<PropertySummary>,
+    onOpenProperty: (String) -> Unit
+) {
+    if (properties.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp2)) {
         Text(
             text = stringResource(R.string.property_details_more_ar_nearby),
@@ -613,24 +745,28 @@ private fun MoreArBuildingsSection() {
             color = MaterialTheme.colorScheme.onSurface
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp3)) {
-            items(listOf(R.drawable.property_maple, R.drawable.property_garden_loft)) { image ->
+            items(properties, key = { it.id }) { property ->
                 Surface(
-                    modifier = Modifier.width(148.dp),
+                    modifier = Modifier
+                        .width(148.dp)
+                        .clickable { onOpenProperty(property.id) },
                     shape = GeoMeNowShapes.Large,
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 1.dp
                 ) {
                     Column {
-                        Image(
-                            painter = painterResource(image),
+                        AsyncImage(
+                            model = PropertyImageResolver.networkUrlOrNull(property.thumbnailUrl),
                             contentDescription = stringResource(R.string.property_details_gallery_image_content_description),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(92.dp),
-                            contentScale = ContentScale.Crop
+                            contentScale = ContentScale.Crop,
+                            fallback = painterResource(PropertyImageResolver.drawableResFor(property)),
+                            error = painterResource(PropertyImageResolver.drawableResFor(property))
                         )
                         Text(
-                            text = stringResource(R.string.property_details_ar_ready),
+                            text = property.title,
                             modifier = Modifier.padding(GeoMeNowSpacing.Sp3),
                             style = GeoMeNowType.Caption,
                             color = MaterialTheme.colorScheme.primary
@@ -672,7 +808,7 @@ private fun PropertyBottomBar(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = priceLabel(property.price),
+                        text = priceLabel(property.price, property.priceLabel),
                         style = GeoMeNowType.HeadingM,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -804,13 +940,6 @@ private fun PropertyEmpty(modifier: Modifier = Modifier) {
     }
 }
 
-@DrawableRes
-private fun Property.thumbnailRes(): Int = when {
-    id.contains("riverside", ignoreCase = true) -> R.drawable.property_riverside
-    id.contains("garden", ignoreCase = true) -> R.drawable.property_garden_loft
-    id.contains("maple", ignoreCase = true) -> R.drawable.property_maple
-    else -> R.drawable.property_riverside
-}
 
 @Composable
 private fun amenityLabel(key: String): String = when (key.lowercase(Locale.US)) {
@@ -829,9 +958,24 @@ private fun amenityLabel(key: String): String = when (key.lowercase(Locale.US)) 
 }
 
 @Composable
-private fun priceLabel(price: Money): String {
+private fun priceLabel(price: Money, apiPriceLabel: String? = null): String {
+    if (!apiPriceLabel.isNullOrBlank()) return apiPriceLabel
     val amount = NumberFormat.getIntegerInstance(Locale.US).format(price.amount.toLong())
-    return stringResource(R.string.property_details_price_per_month, amount)
+    val symbol = when (price.currency.uppercase(Locale.US)) {
+        "USD" -> "$"
+        "SAR" -> "SAR "
+        "AED" -> "AED "
+        "EUR" -> "€"
+        "GBP" -> "£"
+        else -> if (price.currency.isNotBlank()) "${price.currency} " else "$"
+    }
+    val periodSuffix = when (price.period?.lowercase(Locale.US)) {
+        "month" -> "/mo"
+        "year" -> "/yr"
+        "week" -> "/wk"
+        else -> ""
+    }
+    return "$symbol$amount$periodSuffix"
 }
 
 private fun oneDecimal(value: Double): String = String.format(Locale.US, "%.1f", value)
@@ -845,6 +989,7 @@ private fun PropertyDetailsPreview() {
             onBack = {},
             onBackToAr = {},
             onNavigate = {},
+            onOpenProperty = {},
             onContactAgent = {},
             onScheduleViewing = {},
             onSave = {},
@@ -862,6 +1007,7 @@ private fun PropertyDetailsDarkPreview() {
             onBack = {},
             onBackToAr = {},
             onNavigate = {},
+            onOpenProperty = {},
             onContactAgent = {},
             onScheduleViewing = {},
             onSave = {},

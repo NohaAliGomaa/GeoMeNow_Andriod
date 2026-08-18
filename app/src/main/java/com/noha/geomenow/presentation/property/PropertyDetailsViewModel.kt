@@ -4,10 +4,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.noha.geoarlearning.domain.geomenow.model.property.Property
+import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
 import com.noha.geoarlearning.domain.geomenow.result.DataResult
 import com.noha.geomenow.domain.usecase.property.GetPropertyDetailParams
 import com.noha.geomenow.domain.usecase.property.GetPropertyDetailUseCase
 import com.noha.geoarlearning.domain.geomenow.repository.UserRepository
+import com.noha.geoarlearning.domain.geomenow.repository.PropertyRepository
 import com.noha.geomenow.navigation.GeoMeNowRoutes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -24,6 +26,7 @@ data class PropertyDetailsUiState(
     val propertyId: String = "",
     val isLoading: Boolean = false,
     val property: Property? = null,
+    val similarProperties: List<PropertySummary> = emptyList(),
     val errorMessage: String? = null
 )
 
@@ -31,6 +34,7 @@ data class PropertyDetailsUiState(
 class PropertyDetailsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getPropertyDetail: GetPropertyDetailUseCase,
+    private val propertyRepository: PropertyRepository,
     private val userRepository: UserRepository,
     @ApplicationContext context: Context
 ) : ViewModel() {
@@ -52,9 +56,8 @@ class PropertyDetailsViewModel @Inject constructor(
         val property = _uiState.value.property ?: return
         val wasSaved = property.isSaved
 
-        // Optimistic state makes the button visibly toggle immediately. The
-        // mock repository remains the source of truth and a failed request
-        // rolls the UI back.
+        // Optimistic state makes the button visibly toggle immediately. A
+        // failed live request rolls the UI back.
         _uiState.update {
             it.copy(
                 property = property.copy(isSaved = !wasSaved),
@@ -110,6 +113,14 @@ class PropertyDetailsViewModel @Inject constructor(
                 }
                 is DataResult.Error -> _uiState.update {
                     it.copy(isLoading = false, errorMessage = result.error.userMessage)
+                }
+            }
+            if (_uiState.value.property != null) {
+                when (val similar = propertyRepository.getRelated(propertyId, limit = 6)) {
+                    is DataResult.Success -> _uiState.update {
+                        it.copy(similarProperties = similar.data.items)
+                    }
+                    is DataResult.Error -> Unit
                 }
             }
         }

@@ -1,9 +1,8 @@
 package com.noha.geoarlearning.data.geomenow.di
 
 import android.content.Context
+import com.noha.geoarlearning.data.geomenow.datasource.BaangolDataSource
 import com.noha.geoarlearning.data.geomenow.datasource.GeoMeNowDataSource
-import com.noha.geoarlearning.data.geomenow.datasource.MockDataSource
-import com.noha.geoarlearning.data.geomenow.remote.mock.MockScenarioConfig
 import com.noha.geoarlearning.data.geomenow.repository.AgentRepositoryImpl
 import com.noha.geoarlearning.data.geomenow.repository.AiRepositoryImpl
 import com.noha.geoarlearning.data.geomenow.repository.ArExperienceRepositoryImpl
@@ -34,25 +33,20 @@ import com.noha.geoarlearning.domain.geomenow.repository.ViewingRepository
 /**
  * Manual DI graph for the GeoMeNow data layer.
  *
- * To switch mock → Retrofit later, replace only [dataSource]
- * (e.g. with a Retrofit-backed [GeoMeNowDataSource]). Repositories stay unchanged.
+ * Production builds bind [BaangolDataSource] only. Repositories stay unchanged
+ * if the live client is swapped.
  */
 class GeoMeNowContainer(
-    context: Context,
-    scenario: MockScenarioConfig = MockScenarioConfig()
+    context: Context
 ) {
-    private val mockDataSource = MockDataSource(
-        context = context.applicationContext,
-        scenario = scenario
+    private val baangolDataSource = BaangolDataSource(
+        context = context.applicationContext
     )
 
     /**
      * Single remote binding. Swap implementation without touching repositories.
      */
-    val dataSource: GeoMeNowDataSource = mockDataSource
-
-    /** Debug / QA scenario switching (SUCCESS / EMPTY / ERROR). */
-    val mockScenario: MockScenarioConfig = mockDataSource.scenario
+    val dataSource: GeoMeNowDataSource = baangolDataSource
 
     val authRepository: AuthRepository = AuthRepositoryImpl(dataSource)
     val userRepository: UserRepository = UserRepositoryImpl(dataSource)
@@ -66,5 +60,7 @@ class GeoMeNowContainer(
     val viewingRepository: ViewingRepository = ViewingRepositoryImpl(dataSource)
     val agentRepository: AgentRepository = AgentRepositoryImpl(dataSource)
     val contentRepository: ContentRepository = ContentRepositoryImpl(dataSource)
-    val notificationRepository: NotificationRepository = NotificationRepositoryImpl(dataSource)
+    val notificationRepository: NotificationRepository = NotificationRepositoryImpl(dataSource) {
+        baangolDataSource.observeNotificationStream()
+    }
 }

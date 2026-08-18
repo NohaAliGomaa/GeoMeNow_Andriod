@@ -4,10 +4,10 @@ import android.content.Context
 import org.json.JSONArray
 
 /**
- * Small persistent session store shared by the mock API and the UI.
+ * Small persistent session store for onboarding, guest mode, locale, and identity.
  *
- * This intentionally uses SharedPreferences so the mock behaves like a
- * persistent remote session until the real backend/auth token store replaces it.
+ * The Baangol bearer token is not stored here; see
+ * [com.noha.geoarlearning.data.geomenow.remote.baangol.BaangolTokenStore].
  */
 class GeoMeNowSession(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -48,7 +48,7 @@ class GeoMeNowSession(context: Context) {
         get() = if (prefs.contains(KEY_LNG)) prefs.getString(KEY_LNG, null)?.toDoubleOrNull() else null
 
     val locale: String
-        get() = prefs.getString(KEY_LOCALE, "en-US") ?: "en-US"
+        get() = prefs.getString(KEY_LOCALE, DEFAULT_LOCALE) ?: DEFAULT_LOCALE
 
     val draftPropertyTypes: List<String>
         get() = readList(KEY_DRAFT_PROPERTY_TYPES)
@@ -119,16 +119,20 @@ class GeoMeNowSession(context: Context) {
         }.getOrDefault(emptyList())
     }
 
-    fun setAuthenticated(userId: String, name: String, email: String, accessToken: String? = null) {
+    /**
+     * Stores identity only. The bearer token belongs to [
+     * com.noha.geoarlearning.data.geomenow.remote.baangol.BaangolTokenStore], which
+     * keeps it encrypted; it must never be duplicated into these preferences.
+     */
+    fun setAuthenticated(userId: String, name: String, email: String) {
         prefs.edit()
             .putBoolean(KEY_LOGGED_IN, true)
             .putBoolean(KEY_GUEST, false)
             .putString(KEY_USER_ID, userId)
             .putString(KEY_USER_NAME, name)
             .putString(KEY_USER_EMAIL, email)
-            .apply {
-                if (accessToken != null) putString(KEY_ACCESS_TOKEN, accessToken)
-            }
+            // Purge tokens written in the clear by earlier builds.
+            .remove(KEY_ACCESS_TOKEN)
             .apply()
     }
 
@@ -166,6 +170,12 @@ class GeoMeNowSession(context: Context) {
             .apply()
     }
 
+    fun clearForLogout() {
+        val preservedLocale = locale
+        prefs.edit().clear().apply()
+        prefs.edit().putString(KEY_LOCALE, preservedLocale).apply()
+    }
+
     /**
      * Useful during development when a tester wants to see onboarding/auth again.
      * Not called by normal app flows.
@@ -191,7 +201,11 @@ class GeoMeNowSession(context: Context) {
     }
 
     companion object {
-        private const val PREFS = "geomenow_session"
+        /** Exposed so the Compose locale provider can observe language changes. */
+        const val PREFS = "geomenow_session"
+        const val KEY_LOCALE = "locale"
+        const val DEFAULT_LOCALE = "en-US"
+
         private const val KEY_ONBOARDING = "onboarding_completed"
         private const val KEY_LOGGED_IN = "logged_in"
         private const val KEY_GUEST = "guest_mode"
@@ -202,7 +216,6 @@ class GeoMeNowSession(context: Context) {
         private const val KEY_ACCESS_TOKEN = "access_token"
         private const val KEY_LAT = "location_latitude"
         private const val KEY_LNG = "location_longitude"
-        private const val KEY_LOCALE = "locale"
         private const val KEY_DRAFT_PROPERTY_TYPES = "draft_property_types"
         private const val KEY_DRAFT_TRANSACTION_MODES = "draft_transaction_modes"
         private const val KEY_DRAFT_PREFERRED_AREAS = "draft_preferred_areas"

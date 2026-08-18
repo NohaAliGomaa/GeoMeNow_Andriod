@@ -1,8 +1,0 @@
-{
-  "_endpoint": "POST /ar/vps/scans",
-  "_http_status": 200,
-  "data": {
-    "status": "complete",
-    "progress_percent": 100
-  }
-}

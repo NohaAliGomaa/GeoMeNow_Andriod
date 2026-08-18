@@ -4,9 +4,7 @@ import com.noha.geoarlearning.domain.geomenow.model.common.ApiError
 import com.noha.geoarlearning.domain.geomenow.model.common.PaginationMeta
 
 /**
- * Transport-agnostic API result.
- * MockApiService and a future Retrofit implementation both return this type
- * so repositories do not need to change.
+ * Transport-agnostic API result returned by [GeoMeNowApi] implementations.
  */
 sealed class ApiResult<out T> {
     data class Success<T>(

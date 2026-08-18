@@ -29,7 +29,9 @@ interface MessagingRepository {
 
     suspend fun uploadAttachment(
         conversationId: String,
-        fileName: String
+        fileName: String,
+        bytes: ByteArray? = null,
+        mimeType: String? = null
     ): DataResult<MessageAttachment>
 
     suspend fun markRead(

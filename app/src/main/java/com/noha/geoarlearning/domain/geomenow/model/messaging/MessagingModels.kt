@@ -88,8 +88,13 @@ data class SendMessageRequest(
 
 data class CreateConversationRequest(
     val propertyId: String,
-    val agentId: String? = null
-)
+    val agentId: String? = null,
+    val body: String = DEFAULT_OPENING_MESSAGE
+) {
+    companion object {
+        const val DEFAULT_OPENING_MESSAGE = "Hello, is this still available?"
+    }
+}
 
 data class MarkReadRequest(
     val upToMessageId: String

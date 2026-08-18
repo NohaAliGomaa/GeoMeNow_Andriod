@@ -1,5 +1,6 @@
 package com.noha.geomenow.presentation.profile
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import com.noha.geoarlearning.R
 import androidx.compose.ui.unit.sp
+import java.text.NumberFormat
+import java.util.Locale
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,8 +38,11 @@ import com.noha.geoarlearning.domain.geomenow.model.user.TransactionMode
 import com.noha.geoarlearning.domain.geomenow.model.user.UserPreferences
 import com.noha.geoarlearning.domain.geomenow.repository.UserRepository
 import com.noha.geoarlearning.domain.geomenow.result.DataResult
+import com.noha.geomenow.data.session.GeoMeNowSession
+import com.noha.geomenow.designsystem.component.GeoPullToRefresh
 import com.noha.geomenow.designsystem.theme.GeoMeNowColors
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -44,22 +50,27 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ProfileEditViewModel @Inject constructor(
-    private val repository: UserRepository
+    private val repository: UserRepository,
+    @ApplicationContext context: Context
 ) : ViewModel() {
+    private val session = GeoMeNowSession(context)
     private val _prefs = MutableStateFlow<UserPreferences?>(null)
     val prefs = _prefs.asStateFlow()
     private val _saving = MutableStateFlow(false)
     val saving = _saving.asStateFlow()
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
+    private val _loading = MutableStateFlow(false)
+    val loading = _loading.asStateFlow()
 
     fun load() {
-        if (_prefs.value != null) return
         viewModelScope.launch {
+            _loading.value = true
             when (val r = repository.getPreferences()) {
                 is DataResult.Success -> _prefs.value = r.data
                 is DataResult.Error -> _error.value = r.error.userMessage
             }
+            _loading.value = false
         }
     }
 
@@ -67,7 +78,19 @@ class ProfileEditViewModel @Inject constructor(
         viewModelScope.launch {
             _saving.value = true
             when (val r = repository.updatePreferences(prefs)) {
-                is DataResult.Success -> { _prefs.value = r.data; _saving.value = false; onDone() }
+                is DataResult.Success -> {
+                    _prefs.value = r.data
+                    session.saveSetupDraft(
+                        propertyTypes = r.data.propertyTypes,
+                        transactionModes = r.data.transactionModes.map { it.name },
+                        preferredAreas = r.data.preferredAreas,
+                        interests = r.data.interests,
+                        budgetMin = r.data.budget?.min,
+                        budgetMax = r.data.budget?.max
+                    )
+                    _saving.value = false
+                    onDone()
+                }
                 is DataResult.Error -> { _saving.value = false; _error.value = r.error.userMessage }
             }
         }
@@ -83,6 +106,7 @@ fun ProfileEditRoute(
     val prefs by viewModel.prefs.collectAsStateWithLifecycle()
     val saving by viewModel.saving.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val loading by viewModel.loading.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
 
     if (prefs == null) {
@@ -91,8 +115,18 @@ fun ProfileEditRoute(
         }
         return
     }
-    var budget by remember(prefs) { mutableStateOf((prefs?.budget?.max ?: 3000.0).toFloat()) }
+    val currency = prefs?.budget?.currency?.takeIf { it.isNotBlank() } ?: "SAR"
     var mode by remember(prefs) { mutableStateOf(prefs?.transactionModes?.firstOrNull() ?: TransactionMode.RENT) }
+    val sliderRange = if (mode == TransactionMode.BUY) BUY_BUDGET_RANGE else RENT_BUDGET_RANGE
+    var budget by remember(prefs) {
+        mutableStateOf(
+            (prefs?.budget?.max ?: if (mode == TransactionMode.BUY) 2_500_000.0 else 3_000.0)
+                .toFloat()
+        )
+    }
+    LaunchedEffect(mode) {
+        budget = budget.coerceIn(sliderRange.start, sliderRange.endInclusive)
+    }
     val areaChoices = listOf(
         "Near me" to stringResource(R.string.profile_edit_near_me),
         "Downtown" to stringResource(R.string.profile_edit_downtown),
@@ -132,22 +166,47 @@ fun ProfileEditRoute(
         Text(stringResource(R.string.profile_edit_subtitle), color = GeoMeNowColors.Neutral600, fontSize = 15.sp)
         Spacer(Modifier.height(20.dp))
 
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GeoPullToRefresh(
+            isRefreshing = loading,
+            onRefresh = viewModel::load,
+            modifier = Modifier.weight(1f)
+        ) {
+        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (kind) {
                 "budget" -> {
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TransactionMode.entries.take(2).forEach { option ->
+                                val optionLabel = when (option) {
+                                    TransactionMode.BUY -> stringResource(R.string.profile_mode_buy)
+                                    TransactionMode.RENT -> stringResource(R.string.profile_mode_rent)
+                                    else -> option.name
+                                }
                                 Surface(
                                     onClick = { mode = option },
                                     shape = RoundedCornerShape(20.dp),
                                     color = if (mode == option) GeoMeNowColors.Teal500 else GeoMeNowColors.Neutral100
-                                ) { Text(option.name, color = if (mode == option) GeoMeNowColors.White else GeoMeNowColors.Neutral800, modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) }
+                                ) { Text(optionLabel, color = if (mode == option) GeoMeNowColors.White else GeoMeNowColors.Neutral800, modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) }
                             }
                         }
                         Spacer(Modifier.height(18.dp))
-                        Text("$${budget.toInt()}${stringResource(R.string.profile_edit_month)}", color = GeoMeNowColors.Teal700, fontSize = 30.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
-                        Slider(value = budget, onValueChange = { budget = it }, valueRange = 800f..8000f)
+                        val amount = NumberFormat.getIntegerInstance(Locale.US).format(budget.toLong())
+                        val periodSuffix = if (mode == TransactionMode.RENT) {
+                            stringResource(R.string.profile_edit_month)
+                        } else {
+                            ""
+                        }
+                        Text(
+                            "${budgetSymbol(currency)}$amount$periodSuffix",
+                            color = GeoMeNowColors.Teal700,
+                            fontSize = 30.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+                        )
+                        Slider(
+                            value = budget.coerceIn(sliderRange.start, sliderRange.endInclusive),
+                            onValueChange = { budget = it },
+                            valueRange = sliderRange
+                        )
                     }
                 }
                 "areas" -> items(areaChoices) { (value, label) ->
@@ -164,6 +223,7 @@ fun ProfileEditRoute(
                 }
             }
         }
+        }
 
         error?.let { Text(it, color = GeoMeNowColors.Error, modifier = Modifier.padding(bottom = 8.dp)) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -172,7 +232,18 @@ fun ProfileEditRoute(
                 onClick = {
                     val old = prefs!!
                     val next = when (kind) {
-                        "budget" -> old.copy(transactionModes = listOf(mode), budget = BudgetRange(800.0, budget.toDouble(), old.budget?.currency ?: "USD", "month"))
+                        "budget" -> old.copy(
+                            transactionModes = listOf(mode),
+                            budget = BudgetRange(
+                                min = sliderRange.start.toDouble(),
+                                max = budget.toDouble().coerceIn(
+                                    sliderRange.start.toDouble(),
+                                    sliderRange.endInclusive.toDouble()
+                                ),
+                                currency = currency,
+                                period = if (mode == TransactionMode.RENT) "month" else null
+                            )
+                        )
                         "areas" -> old.copy(preferredAreas = areas.toList())
                         "interests" -> old.copy(interests = interests.toList())
                         "property_types" -> old.copy(propertyTypes = types.toList())
@@ -187,6 +258,18 @@ fun ProfileEditRoute(
             ) { Text(if (saving) stringResource(R.string.profile_edit_saving) else stringResource(R.string.profile_edit_save), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) }
         }
     }
+}
+
+private val BUY_BUDGET_RANGE = 100_000f..10_000_000f
+private val RENT_BUDGET_RANGE = 800f..20_000f
+
+private fun budgetSymbol(currency: String): String = when (currency.uppercase(Locale.US)) {
+    "USD" -> "$"
+    "SAR" -> "SAR "
+    "AED" -> "AED "
+    "EUR" -> "€"
+    "GBP" -> "£"
+    else -> if (currency.isNotBlank()) "$currency " else "SAR "
 }
 
 @Composable

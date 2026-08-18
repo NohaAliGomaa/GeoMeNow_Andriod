@@ -1,9 +1,10 @@
 package com.noha.geomenow.presentation.profile
 
-import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,8 +67,8 @@ import com.noha.geoarlearning.domain.geomenow.model.user.PermissionStatus
 import com.noha.geoarlearning.domain.geomenow.model.user.TransactionMode
 import com.noha.geoarlearning.domain.geomenow.model.user.User
 import com.noha.geoarlearning.domain.geomenow.model.user.UserPreferences
-import com.noha.geomenow.data.session.GeoMeNowLocale
 import com.noha.geomenow.designsystem.component.GeoCard
+import com.noha.geomenow.designsystem.component.GeoPullToRefresh
 import com.noha.geomenow.designsystem.component.GeoStatusChip
 import com.noha.geomenow.designsystem.icon.GeoIcons
 import com.noha.geomenow.designsystem.theme.GeoChipTone
@@ -91,8 +93,23 @@ fun ProfileRoute(
     viewModel: ProfileViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     var showLanguage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showEditName by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var showAvatarActions by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val context = LocalContext.current
+    val avatarPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val resolver = context.contentResolver
+        val mimeType = resolver.getType(uri)
+        val name = resolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
+        } ?: "avatar"
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return@rememberLauncherForActivityResult
+        viewModel.uploadAvatar(name, bytes, mimeType)
+    }
 
     LaunchedEffect(state.loggedOut) {
         if (state.loggedOut) onLoggedOut()
@@ -106,7 +123,7 @@ fun ProfileRoute(
     ProfileScreen(
         state = state,
         onRetry = viewModel::load,
-        onEditAvatar = { /* avatar picker not exported in Figma */ },
+        onEditAvatar = { showAvatarActions = true },
         onEditPreferences = onEditPreferences,
         onOpenBudget = onOpenBudget,
         onOpenAreas = onOpenAreas,
@@ -114,6 +131,7 @@ fun ProfileRoute(
         onOpenSaved = onOpenSaved,
         onOpenArHistory = onOpenArHistory,
         onOpenLanguage = { showLanguage = true },
+        onEditName = { showEditName = true },
         onOpenPrivacy = { /* settings destination not exported */ },
         onOpenHelp = { /* support destination not exported */ },
         onOpenContact = { /* support destination not exported */ },
@@ -127,18 +145,82 @@ fun ProfileRoute(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = {
-                        GeoMeNowLocale.set(context, "en-US")
+                        viewModel.onLanguageSelected("en-US")
                         showLanguage = false
-                        (context as? Activity)?.recreate()
                     }) { Text(stringResource(R.string.profile_language_english)) }
                     TextButton(onClick = {
-                        GeoMeNowLocale.set(context, "ar")
+                        viewModel.onLanguageSelected("ar")
                         showLanguage = false
-                        (context as? Activity)?.recreate()
                     }) { Text(stringResource(R.string.profile_language_arabic)) }
                 }
             },
             confirmButton = { TextButton(onClick = { showLanguage = false }) { Text(stringResource(android.R.string.cancel)) } }
+        )
+    }
+
+    if (showEditName && state.user != null && !state.isGuest) {
+        var draftName by androidx.compose.runtime.remember(state.user?.fullName) {
+            androidx.compose.runtime.mutableStateOf(state.user?.fullName.orEmpty())
+        }
+        AlertDialog(
+            onDismissRequest = { showEditName = false },
+            title = { Text(stringResource(R.string.profile_edit_name_title)) },
+            text = {
+                OutlinedTextField(
+                    value = draftName,
+                    onValueChange = { draftName = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.profile_name_label)) }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.saveDisplayName(draftName)
+                        showEditName = false
+                    },
+                    enabled = draftName.trim().isNotEmpty() && !state.isSavingProfile
+                ) {
+                    Text(stringResource(R.string.profile_edit_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditName = false }) {
+                    Text(stringResource(R.string.profile_edit_cancel))
+                }
+            }
+        )
+    }
+
+    val avatarUser = state.user
+    if (showAvatarActions && avatarUser != null && !state.isGuest) {
+        AlertDialog(
+            onDismissRequest = { showAvatarActions = false },
+            title = { Text(stringResource(R.string.profile_edit_avatar)) },
+            text = { Text(stringResource(R.string.profile_avatar_actions_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAvatarActions = false
+                    avatarPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+                }) {
+                    Text(stringResource(R.string.profile_upload_photo))
+                }
+            },
+            dismissButton = {
+                Column {
+                    if (!avatarUser.avatarUrl.isNullOrBlank()) {
+                        TextButton(onClick = {
+                            showAvatarActions = false
+                            viewModel.removeAvatar()
+                        }) {
+                            Text(stringResource(R.string.profile_remove_photo))
+                        }
+                    }
+                    TextButton(onClick = { showAvatarActions = false }) {
+                        Text(stringResource(R.string.profile_edit_cancel))
+                    }
+                }
+            }
         )
     }
 }
@@ -155,6 +237,7 @@ fun ProfileScreen(
     onOpenSaved: () -> Unit,
     onOpenArHistory: () -> Unit,
     onOpenLanguage: () -> Unit,
+    onEditName: () -> Unit,
     onOpenPrivacy: () -> Unit,
     onOpenHelp: () -> Unit,
     onOpenContact: () -> Unit,
@@ -165,23 +248,24 @@ fun ProfileScreen(
     val packageName = context.packageName
     val user = state.user
 
+    GeoPullToRefresh(
+        isRefreshing = state.isLoading && user != null,
+        onRefresh = onRetry,
+        modifier = modifier.background(GeoMeNowColors.Neutral100)
+    ) {
     if (state.isLoading && user == null) {
         Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(GeoMeNowColors.Neutral100),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
             CircularProgressIndicator(color = GeoMeNowColors.Teal500)
         }
-        return
+        return@GeoPullToRefresh
     }
 
     if (user == null) {
         Column(
-            modifier = modifier
-                .fillMaxSize()
-                .background(GeoMeNowColors.Neutral100)
+            modifier = Modifier.fillMaxSize()
         ) {
             ProfileError(
                 message = state.errorMessage
@@ -189,13 +273,12 @@ fun ProfileScreen(
                 onRetry = onRetry
             )
         }
-        return
+        return@GeoPullToRefresh
     }
 
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(GeoMeNowColors.Neutral100)
             .verticalScroll(rememberScrollState())
     ) {
         ProfileHero(
@@ -203,6 +286,7 @@ fun ProfileScreen(
             isGuest = state.isGuest,
             gpsActive = state.gpsActive,
             onEditAvatar = onEditAvatar,
+            onEditName = onEditName,
             onSignIn = onLogout
         )
         Column(
@@ -274,6 +358,7 @@ fun ProfileScreen(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -282,6 +367,7 @@ private fun ProfileHero(
     isGuest: Boolean,
     gpsActive: Boolean,
     onEditAvatar: () -> Unit,
+    onEditName: () -> Unit,
     onSignIn: () -> Unit = {}
 ) {
     Column(
@@ -350,11 +436,30 @@ private fun ProfileHero(
 
             Spacer(modifier = Modifier.height(GeoMeNowSpacing.Sp3))
 
-            Text(
-                text = if (isGuest) stringResource(R.string.profile_guest_name) else user.fullName,
-                style = GeoMeNowType.HeadingM,
-                color = GeoMeNowColors.White
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isGuest) stringResource(R.string.profile_guest_name) else user.fullName,
+                    style = GeoMeNowType.HeadingM,
+                    color = GeoMeNowColors.White
+                )
+                if (!isGuest) {
+                    Surface(
+                        onClick = onEditName,
+                        shape = CircleShape,
+                        color = Color.Transparent
+                    ) {
+                        Icon(
+                            imageVector = GeoIcons.Edit,
+                            contentDescription = stringResource(R.string.profile_edit_name_title),
+                            tint = GeoMeNowColors.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
             Text(
                 text = if (isGuest) {
                     stringResource(R.string.profile_guest_subtitle)
@@ -905,6 +1010,7 @@ private fun ProfileScreenPreview() {
             onOpenSaved = {},
             onOpenArHistory = {},
             onOpenLanguage = {},
+            onEditName = {},
             onOpenPrivacy = {},
             onOpenHelp = {},
             onOpenContact = {},
@@ -928,6 +1034,7 @@ private fun ProfileScreenDarkPreview() {
             onOpenSaved = {},
             onOpenArHistory = {},
             onOpenLanguage = {},
+            onEditName = {},
             onOpenPrivacy = {},
             onOpenHelp = {},
             onOpenContact = {},

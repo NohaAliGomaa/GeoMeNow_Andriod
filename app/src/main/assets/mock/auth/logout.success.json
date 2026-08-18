@@ -1,5 +1,0 @@
-{
-  "_endpoint": "POST /auth/logout",
-  "_http_status": 204,
-  "data": null
-}

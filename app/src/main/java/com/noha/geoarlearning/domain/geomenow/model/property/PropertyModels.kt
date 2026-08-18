@@ -70,7 +70,16 @@ data class PropertySummary(
     val thumbnailUrl: String? = null,
     val isSaved: Boolean = false,
     val viewedInAr: Boolean = false,
-    val viewedAt: String? = null
+    val viewedAt: String? = null,
+    val listingType: String? = null,
+    val priceLabel: String? = null,
+    val propertyTypeId: String? = null,
+    val propertyTypeName: String? = null,
+    val areaId: String? = null,
+    val areaName: String? = null,
+    val companyName: String? = null,
+    val status: String? = null,
+    val aiInsight: String? = null
 )
 
 /**
@@ -98,7 +107,16 @@ data class Property(
     val ai: PropertyAiInsight? = null,
     val agent: Agent? = null,
     val isSaved: Boolean = false,
-    val badges: List<PropertyBadge> = emptyList()
+    val badges: List<PropertyBadge> = emptyList(),
+    val listingType: String? = null,
+    val priceLabel: String? = null,
+    val propertyType: PropertyType = PropertyType.UNKNOWN,
+    val propertyTypeId: String? = null,
+    val propertyTypeName: String? = null,
+    val areaId: String? = null,
+    val areaName: String? = null,
+    val companyName: String? = null,
+    val status: String? = null
 )
 
 /**
@@ -135,9 +153,38 @@ data class MatchCount(
     val count: Int
 )
 
+data class DiscoverySettings(
+    val maxRadiusKm: Double = 0.0,
+    val defaultRadiusKm: Double = 0.0,
+    val discoveryUnlimited: Boolean = false,
+    val userCanChooseRadius: Boolean = true,
+    val suggestedRadiiKm: List<Double> = emptyList()
+)
+
+data class PropertyTypeOption(
+    val id: String,
+    val name: String,
+    val parentId: String? = null,
+    val iconUrl: String? = null,
+    val sortOrder: Int = 0
+)
+
+data class AreaOption(
+    val id: String,
+    val name: String,
+    val city: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val isPopular: Boolean = false,
+    val listingCount: Int = 0
+)
+
 data class NearbyPropertiesResult(
     val properties: List<PropertySummary>,
-    val map: NearbyMapSnapshot? = null
+    val map: NearbyMapSnapshot? = null,
+    val meta: com.noha.geoarlearning.domain.geomenow.model.common.PaginationMeta =
+        com.noha.geoarlearning.domain.geomenow.model.common.PaginationMeta(),
+    val discoveryRadiusKm: Double? = null
 )
 
 data class NearbyMapSnapshot(
