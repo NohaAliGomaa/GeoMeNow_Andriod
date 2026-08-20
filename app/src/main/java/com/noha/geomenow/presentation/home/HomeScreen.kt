@@ -33,7 +33,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +59,9 @@ import com.noha.geomenow.data.session.GeoMeNowSession
 import com.noha.geoarlearning.domain.geomenow.model.common.GeoLocation
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noha.geoarlearning.R
 import com.noha.geoarlearning.domain.geomenow.model.common.Money
@@ -90,6 +91,7 @@ import com.noha.geomenow.presentation.common.PropertyImageResolver
 import coil.compose.AsyncImage
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeRoute(
@@ -105,9 +107,14 @@ fun HomeRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
-    LaunchedEffect(Unit) {
-        val coordinates = resolveGeoMeNowCoordinates(context) ?: return@LaunchedEffect
-        viewModel.load(lat = coordinates.latitude, lng = coordinates.longitude)
+    val scope = rememberCoroutineScope()
+    // Refresh GPS every time Home becomes visible (app open / return from background).
+    LifecycleResumeEffect(Unit) {
+        val job = scope.launch {
+            val coordinates = resolveGeoMeNowCoordinates(context) ?: return@launch
+            viewModel.load(lat = coordinates.latitude, lng = coordinates.longitude)
+        }
+        onPauseOrDispose { job.cancel() }
     }
 
     HomeScreen(
@@ -187,18 +194,23 @@ fun HomeScreen(
                     }
                     PreferenceChips(chips = state.feed?.preferenceChips.orEmpty())
                     ContinueExploringSection(
-                        properties = state.nearbyProperties.take(2),
+                        properties = state.recentlyViewed.filter {
+                            it.id.isNotBlank() && it.title.isNotBlank()
+                        },
                         onOpenProperty = onOpenProperty,
                         onOpenSaved = onOpenArHistory
                     )
                 }
-                NearbyPropertiesSection(
-                    properties = state.nearbyProperties,
-                    radiusKm = state.nearbyRadiusKm,
-                    onOpenExplore = onOpenExplore,
-                    onOpenProperty = onOpenProperty,
-                    onOpenPropertyAr = onOpenPropertyAr
-                )
+                if (state.nearbyProperties.isNotEmpty()) {
+                    NearbyPropertiesSection(
+                        properties = state.nearbyProperties,
+                        radiusKm = state.nearbyRadiusKm,
+                        showMap = !isSearching,
+                        onOpenExplore = onOpenExplore,
+                        onOpenProperty = onOpenProperty,
+                        onOpenPropertyAr = onOpenPropertyAr
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(GeoMeNowSpacing.Sp6))
@@ -599,6 +611,7 @@ private fun ContinuePropertyCard(
 private fun NearbyPropertiesSection(
     properties: List<PropertySummary>,
     radiusKm: Double?,
+    showMap: Boolean = true,
     onOpenExplore: () -> Unit,
     onOpenProperty: (String) -> Unit,
     onOpenPropertyAr: (String) -> Unit
@@ -620,7 +633,9 @@ private fun NearbyPropertiesSection(
         actionRes = R.string.home_view_all,
         onAction = onOpenExplore
     )
-    MiniMapPreview()
+    if (showMap) {
+        MiniMapPreview()
+    }
     Column(verticalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp3)) {
         properties.forEach { property ->
             NearbyPropertyRow(

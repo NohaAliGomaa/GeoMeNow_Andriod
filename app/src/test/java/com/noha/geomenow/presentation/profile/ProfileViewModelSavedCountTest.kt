@@ -9,7 +9,6 @@ import com.noha.geoarlearning.domain.geomenow.model.auth.LoginRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.LogoutRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.OAuthProvider
 import com.noha.geoarlearning.domain.geomenow.model.auth.OAuthRequest
-import com.noha.geoarlearning.domain.geomenow.model.auth.PasswordResetResult
 import com.noha.geoarlearning.domain.geomenow.model.auth.RefreshTokenRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.RegisterRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.ResetPasswordRequest
@@ -82,7 +81,7 @@ class ProfileViewModelSavedCountTest {
             override suspend fun logout(request: LogoutRequest): DataResult<Unit> = DataResult.Success(Unit)
             override suspend fun forgotPassword(request: ForgotPasswordRequest): DataResult<MessageResponse> =
                 unsupported()
-            override suspend fun resetPassword(request: ResetPasswordRequest): DataResult<PasswordResetResult> =
+            override suspend fun resetPassword(request: ResetPasswordRequest): DataResult<Authentication> =
                 unsupported()
 
             private fun <T> unsupported(): DataResult<T> = DataResult.Error(DataError.Unknown("n/a"))
@@ -90,7 +89,7 @@ class ProfileViewModelSavedCountTest {
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         viewModel = ProfileViewModel(
-            context = context,
+            appContext = context,
             getCurrentUser = GetCurrentUserUseCase(repository),
             getUserPreferences = GetUserPreferencesUseCase(repository),
             getSavedProperties = GetSavedPropertiesUseCase(repository),

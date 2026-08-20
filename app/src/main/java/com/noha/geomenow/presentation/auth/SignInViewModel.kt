@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 data class SignInUiState(
     val identifier: String = "",
     val password: String = "",
+    val corporatePortal: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val signedIn: Boolean = false,
@@ -46,6 +47,10 @@ class SignInViewModel @Inject constructor(
         it.copy(identifier = value, errorMessage = null, forgotPasswordSent = false)
     }
     fun onPasswordChange(value: String) = _uiState.update { it.copy(password = value, errorMessage = null) }
+    fun onCorporatePortalChange(value: Boolean) = _uiState.update { it.copy(corporatePortal = value, errorMessage = null) }
+    fun resetPortalSelection() = _uiState.update {
+        if (it.corporatePortal) it.copy(corporatePortal = false, errorMessage = null) else it
+    }
 
     fun signIn() {
         val state = _uiState.value
@@ -55,7 +60,8 @@ class SignInViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            when (val result = loginUseCase(LoginRequest(state.identifier.trim(), state.password))) {
+            val portal = if (state.corporatePortal) "corporate" else null
+            when (val result = loginUseCase(LoginRequest(state.identifier.trim(), state.password, portal))) {
                 is DataResult.Success -> _uiState.update { it.copy(isLoading = false, signedIn = true) }
                 is DataResult.Error -> _uiState.update { it.copy(isLoading = false, errorMessage = result.error.userMessage) }
             }
@@ -79,36 +85,45 @@ class SignInViewModel @Inject constructor(
         }
     }
 
-    fun signInWithGoogle() = oauth(OAuthProvider.GOOGLE)
-    fun signInWithApple() = oauth(OAuthProvider.APPLE)
+    fun setOAuthError(message: String) {
+        _uiState.update {
+            it.copy(isLoading = false, oauthProvider = null, errorMessage = message)
+        }
+    }
 
-    private fun oauth(provider: OAuthProvider) {
-        if (_uiState.value.isLoading) return
+    fun onAppleSignInClicked() {
+        _uiState.update {
+            it.copy(errorMessage = context.getString(R.string.auth_oauth_apple_android))
+        }
+    }
+
+    fun onGoogleSignInClicked() {
+        _uiState.update {
+            it.copy(errorMessage = context.getString(R.string.auth_oauth_need_sdk))
+        }
+    }
+
+    /** Call after Google/Apple SDK returns an ID token. */
+    fun completeOAuth(provider: OAuthProvider, idToken: String, fullName: String? = null) {
+        if (idToken.isBlank()) {
+            _uiState.update { it.copy(errorMessage = context.getString(R.string.auth_oauth_no_token)) }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, oauthProvider = provider, errorMessage = null) }
-            try {
+            when (
                 val result = oauthUseCase(
                     OAuthParams(
                         provider = provider,
-                        request = OAuthRequest(idToken = "")
+                        request = OAuthRequest(idToken = idToken, fullName = fullName)
                     )
                 )
-                when (result) {
-                    is DataResult.Success -> _uiState.update {
-                        it.copy(isLoading = false, oauthProvider = null, signedIn = true)
-                    }
-                    is DataResult.Error -> _uiState.update {
-                        it.copy(isLoading = false, oauthProvider = null, errorMessage = result.error.userMessage)
-                    }
+            ) {
+                is DataResult.Success -> _uiState.update {
+                    it.copy(isLoading = false, oauthProvider = null, signedIn = true)
                 }
-            } catch (error: Exception) {
-                val label = provider.name.lowercase().replaceFirstChar { it.uppercase() }
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        oauthProvider = null,
-                        errorMessage = error.message ?: context.getString(R.string.auth_oauth_failed, label)
-                    )
+                is DataResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, oauthProvider = null, errorMessage = result.error.userMessage)
                 }
             }
         }

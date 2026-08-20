@@ -7,7 +7,6 @@ import com.noha.geoarlearning.domain.geomenow.model.auth.LoginRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.LogoutRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.OAuthProvider
 import com.noha.geoarlearning.domain.geomenow.model.auth.OAuthRequest
-import com.noha.geoarlearning.domain.geomenow.model.auth.PasswordResetResult
 import com.noha.geoarlearning.domain.geomenow.model.auth.RefreshTokenRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.RegisterRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.ResetPasswordRequest
@@ -21,5 +20,5 @@ interface AuthRepository {
     suspend fun refreshToken(request: RefreshTokenRequest): DataResult<AuthTokens>
     suspend fun logout(request: LogoutRequest): DataResult<Unit>
     suspend fun forgotPassword(request: ForgotPasswordRequest): DataResult<MessageResponse>
-    suspend fun resetPassword(request: ResetPasswordRequest): DataResult<PasswordResetResult>
+    suspend fun resetPassword(request: ResetPasswordRequest): DataResult<Authentication>
 }

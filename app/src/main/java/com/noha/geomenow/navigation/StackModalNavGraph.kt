@@ -273,4 +273,10 @@ fun NavGraphBuilder.stackAndModalGraph(navController: NavHostController) {
             }
         )
     }
+
+    composable(GeoMeNowRoutes.NOTIFICATIONS) {
+        com.noha.geomenow.presentation.notifications.NotificationsRoute(
+            onBack = { navController.popBackStack() }
+        )
+    }
 }

@@ -32,8 +32,15 @@ data class User(
     val phone: String? = null,
     /** Server-reported counts. Null when the backend does not supply them. */
     val savedCount: Int? = null,
-    val arSessionCount: Int? = null
-)
+    val arSessionCount: Int? = null,
+    val roles: List<String> = emptyList(),
+    val permissions: List<String> = emptyList(),
+    val companyId: String? = null
+) {
+    val isCorporateCustomer: Boolean get() = roles.contains("corporate_customer")
+    val isAgent: Boolean get() = roles.contains("agent")
+    val isCorporatePortal: Boolean get() = isCorporateCustomer || isAgent
+}
 
 /**
  * Profile screen aggregate (user + presentation helpers).

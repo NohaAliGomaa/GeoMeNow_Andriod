@@ -33,6 +33,7 @@ fun GeoMeNowNavHost(
         setupGraph(navController)
         locationGateGraph(navController)
         mainGraph(navController)
+        corporateGraph(navController)
         stackAndModalGraph(navController)
     }
 }

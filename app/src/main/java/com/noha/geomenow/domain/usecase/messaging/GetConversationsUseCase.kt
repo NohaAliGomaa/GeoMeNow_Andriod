@@ -9,7 +9,8 @@ import javax.inject.Inject
 
 data class GetConversationsParams(
     val cursor: String? = null,
-    val query: String? = null
+    val query: String? = null,
+    val inbox: String? = null
 )
 
 class GetConversationsUseCase @Inject constructor(
@@ -18,5 +19,5 @@ class GetConversationsUseCase @Inject constructor(
     override suspend fun invoke(
         params: GetConversationsParams
     ): DataResult<PaginatedResponse<Conversation>> =
-        messagingRepository.getConversations(params.cursor, params.query)
+        messagingRepository.getConversations(params.cursor, params.query, params.inbox)
 }

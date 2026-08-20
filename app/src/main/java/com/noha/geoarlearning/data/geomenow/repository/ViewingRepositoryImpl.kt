@@ -34,4 +34,7 @@ class ViewingRepositoryImpl(
         request: CancelAppointmentRequest
     ): DataResult<CancelAppointmentResult> =
         DataResultMapper.safeCall { dataSource.cancelViewing(viewingId, request) }
+
+    override suspend fun updateStatus(viewingId: String, status: String): DataResult<Appointment> =
+        DataResultMapper.safeCall { dataSource.patchViewingStatus(viewingId, status) }
 }

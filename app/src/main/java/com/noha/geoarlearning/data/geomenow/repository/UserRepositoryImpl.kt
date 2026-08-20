@@ -3,6 +3,8 @@ package com.noha.geoarlearning.data.geomenow.repository
 import com.noha.geoarlearning.data.geomenow.datasource.GeoMeNowDataSource
 import com.noha.geoarlearning.data.geomenow.mapper.DataResultMapper
 import com.noha.geoarlearning.domain.geomenow.model.ar.ArHistoryItem
+import com.noha.geoarlearning.domain.geomenow.model.auth.DeleteAccountRequest
+import com.noha.geoarlearning.domain.geomenow.model.common.MessageResponse
 import com.noha.geoarlearning.domain.geomenow.model.common.PaginatedResponse
 import com.noha.geoarlearning.domain.geomenow.model.home.HistoryEventRequest
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
@@ -32,6 +34,12 @@ class UserRepositoryImpl(
 
     override suspend fun removeAvatar(): DataResult<User> =
         DataResultMapper.safeCall { dataSource.removeAvatar() }
+
+    override suspend fun exportMyData(): DataResult<String> =
+        DataResultMapper.safeCall { dataSource.exportMyData() }
+
+    override suspend fun deleteAccount(request: DeleteAccountRequest): DataResult<MessageResponse> =
+        DataResultMapper.safeCall { dataSource.deleteAccount(request) }
 
     override suspend fun getPreferences(): DataResult<UserPreferences> =
         DataResultMapper.safeCall { dataSource.getPreferences() }

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.noha.geoarlearning.config.ARConfig
 import com.noha.geoarlearning.domain.geomenow.model.home.HomeFeed
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
+import com.noha.geoarlearning.domain.geomenow.repository.UserRepository
 import com.noha.geoarlearning.domain.geomenow.result.DataResult
 import com.noha.geomenow.domain.usecase.home.GetHomeFeedParams
 import com.noha.geomenow.domain.usecase.home.GetHomeFeedUseCase
@@ -22,6 +23,7 @@ data class HomeUiState(
     val isLoading: Boolean = false,
     val feed: HomeFeed? = null,
     val nearbyProperties: List<PropertySummary> = emptyList(),
+    val recentlyViewed: List<PropertySummary> = emptyList(),
 
     /** Radius the server actually applied, in km. Null or 0 means unlimited. */
     val nearbyRadiusKm: Double? = null,
@@ -33,7 +35,8 @@ data class HomeUiState(
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val getHomeFeed: GetHomeFeedUseCase,
-    private val getNearbyProperties: GetNearbyPropertiesUseCase
+    private val getNearbyProperties: GetNearbyPropertiesUseCase,
+    private val userRepository: UserRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -51,6 +54,7 @@ class HomeViewModel @Inject constructor(
             val nearbyResult = getNearbyProperties(
                 GetNearbyPropertiesParams(lat = lat, lng = lng, radiusMeters = 1609, limit = 10)
             )
+            val historyResult = userRepository.getHistory(limit = 20)
 
             val feed = when (feedResult) {
                 is DataResult.Success -> feedResult.data
@@ -58,6 +62,12 @@ class HomeViewModel @Inject constructor(
             }
             val nearby = when (nearbyResult) {
                 is DataResult.Success -> nearbyResult.data.properties
+                is DataResult.Error -> emptyList()
+            }
+            val recentlyViewed = when (historyResult) {
+                is DataResult.Success -> historyResult.data.items.filter {
+                    it.id.isNotBlank() && it.title.isNotBlank()
+                }
                 is DataResult.Error -> emptyList()
             }
             val radiusKm = when (nearbyResult) {
@@ -77,6 +87,7 @@ class HomeViewModel @Inject constructor(
                     isLoading = false,
                     feed = feed?.withLiveArLaunchCard(nearby),
                     nearbyProperties = nearby,
+                    recentlyViewed = recentlyViewed,
                     nearbyRadiusKm = radiusKm,
                     errorMessage = error
                 )
@@ -107,7 +118,7 @@ class HomeViewModel @Inject constructor(
         val state = _uiState.value
         val query = state.searchQuery.trim()
         val categoryListingType: String? = when (state.selectedCategoryIndex) {
-            0 -> "sale"
+            0 -> "buy"
             1 -> "rent"
             2 -> "commercial"
             3 -> "new_project"
@@ -115,13 +126,12 @@ class HomeViewModel @Inject constructor(
         }
 
         val filtered = allNearbyProperties.filter { p ->
+            val listing = p.listingType.orEmpty()
             val matchesCategory = categoryListingType == null ||
-                p.listingType.equals(categoryListingType, ignoreCase = true) ||
+                listing.equals(categoryListingType, ignoreCase = true) ||
+                (categoryListingType == "buy" && listing.equals("sale", ignoreCase = true)) ||
                 (categoryListingType == "commercial" && p.propertyTypeName.equals("commercial", ignoreCase = true))
-            val matchesSearch = query.isBlank() ||
-                p.title.contains(query, ignoreCase = true) ||
-                p.address.orEmpty().contains(query, ignoreCase = true) ||
-                p.propertyTypeName.orEmpty().contains(query, ignoreCase = true)
+            val matchesSearch = p.matchesQuery(query)
             matchesCategory && matchesSearch
         }
         _uiState.update { it.copy(nearbyProperties = filtered) }

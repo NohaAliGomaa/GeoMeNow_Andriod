@@ -1,6 +1,8 @@
 package com.noha.geoarlearning.domain.geomenow.repository
 
 import com.noha.geoarlearning.domain.geomenow.model.ar.ArHistoryItem
+import com.noha.geoarlearning.domain.geomenow.model.auth.DeleteAccountRequest
+import com.noha.geoarlearning.domain.geomenow.model.common.MessageResponse
 import com.noha.geoarlearning.domain.geomenow.model.common.PaginatedResponse
 import com.noha.geoarlearning.domain.geomenow.model.home.HistoryEventRequest
 import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
@@ -16,6 +18,8 @@ interface UserRepository {
     suspend fun updateMe(request: UpdateUserRequest): DataResult<User>
     suspend fun uploadAvatar(fileName: String, bytes: ByteArray, mimeType: String?): DataResult<User>
     suspend fun removeAvatar(): DataResult<User>
+    suspend fun exportMyData(): DataResult<String>
+    suspend fun deleteAccount(request: DeleteAccountRequest): DataResult<MessageResponse>
     suspend fun getPreferences(): DataResult<UserPreferences>
     suspend fun updatePreferences(preferences: UserPreferences): DataResult<UserPreferences>
     suspend fun syncDevicePermissions(permissions: DevicePermissions): DataResult<Unit>

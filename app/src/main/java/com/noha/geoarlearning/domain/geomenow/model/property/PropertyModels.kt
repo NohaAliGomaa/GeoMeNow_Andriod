@@ -80,7 +80,23 @@ data class PropertySummary(
     val companyName: String? = null,
     val status: String? = null,
     val aiInsight: String? = null
-)
+) {
+    fun matchesQuery(rawQuery: String): Boolean {
+        val query = rawQuery.trim()
+        if (query.isEmpty()) return true
+        val haystack = listOfNotNull(
+            title,
+            address,
+            propertyTypeName,
+            areaName,
+            companyName,
+            listingType,
+            status,
+            aiInsight
+        ).joinToString("\n")
+        return haystack.contains(query, ignoreCase = true)
+    }
+}
 
 /**
  * Full property detail payload.

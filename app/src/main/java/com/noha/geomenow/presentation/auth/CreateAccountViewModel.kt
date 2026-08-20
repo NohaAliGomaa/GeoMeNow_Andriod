@@ -74,36 +74,45 @@ class CreateAccountViewModel @Inject constructor(
         }
     }
 
-    fun signInWithGoogle() = oauth(OAuthProvider.GOOGLE)
-    fun signInWithApple() = oauth(OAuthProvider.APPLE)
+    fun setOAuthError(message: String) {
+        _uiState.update {
+            it.copy(isLoading = false, oauthProvider = null, errorMessage = message)
+        }
+    }
 
-    private fun oauth(provider: OAuthProvider) {
-        if (_uiState.value.isLoading) return
+    fun onAppleSignInClicked() {
+        _uiState.update {
+            it.copy(errorMessage = context.getString(R.string.auth_oauth_apple_android))
+        }
+    }
+
+    fun onGoogleSignInClicked() {
+        _uiState.update {
+            it.copy(errorMessage = context.getString(R.string.auth_oauth_need_sdk))
+        }
+    }
+
+    /** Call after Google/Apple SDK returns an ID token. */
+    fun completeOAuth(provider: OAuthProvider, idToken: String, fullName: String? = null) {
+        if (idToken.isBlank()) {
+            _uiState.update { it.copy(errorMessage = context.getString(R.string.auth_oauth_no_token)) }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, oauthProvider = provider, errorMessage = null) }
-            try {
+            when (
                 val result = oauthUseCase(
                     OAuthParams(
                         provider = provider,
-                        request = OAuthRequest(idToken = "")
+                        request = OAuthRequest(idToken = idToken, fullName = fullName)
                     )
                 )
-                when (result) {
-                    is DataResult.Success -> _uiState.update {
-                        it.copy(isLoading = false, oauthProvider = null, registered = true)
-                    }
-                    is DataResult.Error -> _uiState.update {
-                        it.copy(isLoading = false, oauthProvider = null, errorMessage = result.error.userMessage)
-                    }
+            ) {
+                is DataResult.Success -> _uiState.update {
+                    it.copy(isLoading = false, oauthProvider = null, registered = true)
                 }
-            } catch (error: Exception) {
-                val label = provider.name.lowercase().replaceFirstChar { it.uppercase() }
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        oauthProvider = null,
-                        errorMessage = error.message ?: context.getString(R.string.auth_oauth_failed, label)
-                    )
+                is DataResult.Error -> _uiState.update {
+                    it.copy(isLoading = false, oauthProvider = null, errorMessage = result.error.userMessage)
                 }
             }
         }

@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.noha.geomenow.data.session.GeoMeNowSession
 import com.noha.geomenow.presentation.auth.CreateAccountRoute
 import com.noha.geomenow.presentation.auth.ForgotPasswordRoute
+import com.noha.geomenow.presentation.auth.ResetPasswordRoute
 import com.noha.geomenow.presentation.auth.SignInRoute
 
 fun NavGraphBuilder.authGraph(navController: NavHostController) {
@@ -17,10 +18,10 @@ fun NavGraphBuilder.authGraph(navController: NavHostController) {
             val session = GeoMeNowSession(LocalContext.current)
             SignInRoute(
                 onSignedIn = {
-                    if (session.isSetupCompleted) {
-                        navController.navigateToMainClearingBackStack()
-                    } else {
-                        navController.navigateToSetupClearingAuth()
+                    when {
+                        session.isCorporatePortal -> navController.navigateToCorporateClearingBackStack()
+                        session.isSetupCompleted -> navController.navigateToMainClearingBackStack()
+                        else -> navController.navigateToSetupClearingAuth()
                     }
                 },
                 onCreateAccount = { navController.navigate(GeoMeNowRoutes.CREATE_ACCOUNT) },
@@ -42,7 +43,32 @@ fun NavGraphBuilder.authGraph(navController: NavHostController) {
         composable(GeoMeNowRoutes.FORGOT_PASSWORD) {
             ForgotPasswordRoute(
                 onBackToSignIn = { navController.popBackStack() },
-                onCreateAccount = { navController.navigate(GeoMeNowRoutes.CREATE_ACCOUNT) }
+                onCreateAccount = { navController.navigate(GeoMeNowRoutes.CREATE_ACCOUNT) },
+                onEnterResetCode = { email ->
+                    navController.navigate(GeoMeNowRoutes.resetPassword(email))
+                }
+            )
+        }
+        composable(
+            route = GeoMeNowRoutes.RESET_PASSWORD,
+            arguments = listOf(
+                androidx.navigation.navArgument("email") {
+                    type = androidx.navigation.NavType.StringType
+                }
+            )
+        ) { entry ->
+            val email = android.net.Uri.decode(entry.arguments?.getString("email").orEmpty())
+            val session = GeoMeNowSession(LocalContext.current)
+            ResetPasswordRoute(
+                email = email,
+                onResetComplete = {
+                    when {
+                        session.isCorporatePortal -> navController.navigateToCorporateClearingBackStack()
+                        session.isSetupCompleted -> navController.navigateToMainClearingBackStack()
+                        else -> navController.navigateToSetupClearingAuth()
+                    }
+                },
+                onBack = { navController.popBackStack() }
             )
         }
         composable(GeoMeNowRoutes.CREATE_ACCOUNT, deepLinks = listOf(navDeepLink { uriPattern = GeoMeNowDeepLinks.CREATE_ACCOUNT })) {

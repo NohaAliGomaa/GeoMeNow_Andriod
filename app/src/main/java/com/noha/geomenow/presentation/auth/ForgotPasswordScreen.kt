@@ -40,11 +40,18 @@ import com.noha.geomenow.designsystem.theme.GeoMeNowColors
 fun ForgotPasswordRoute(
     onBackToSignIn: () -> Unit,
     onCreateAccount: () -> Unit,
+    onEnterResetCode: (String) -> Unit = {},
     viewModel: SignInViewModel = hiltViewModel()
 ) {
     var email by rememberSaveable { mutableStateOf("") }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val sent = state.forgotPasswordSent
+
+    androidx.compose.runtime.LaunchedEffect(sent, email) {
+        if (sent && email.contains("@")) {
+            onEnterResetCode(email.trim())
+        }
+    }
 
     Column(
         modifier = Modifier

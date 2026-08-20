@@ -31,6 +31,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,6 +79,7 @@ import com.noha.geomenow.designsystem.theme.GeoMeNowShapes
 import com.noha.geomenow.designsystem.theme.GeoMeNowSpacing
 import com.noha.geomenow.designsystem.theme.GeoMeNowTheme
 import com.noha.geomenow.designsystem.theme.GeoMeNowType
+import com.noha.geomenow.presentation.common.PropertyImageResolver
 import java.text.NumberFormat
 import java.util.Currency
 import java.util.Locale
@@ -90,12 +93,17 @@ fun ProfileRoute(
     onOpenAreas: () -> Unit,
     onOpenInterests: () -> Unit,
     onLoggedOut: () -> Unit,
+    onOpenNotifications: () -> Unit = {},
+    onOpenPrivacy: () -> Unit = {},
+    onOpenHelp: () -> Unit = {},
+    onOpenContact: () -> Unit = {},
     viewModel: ProfileViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showLanguage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showEditName by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var showAvatarActions by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val snackbarHostState = androidx.compose.runtime.remember { SnackbarHostState() }
     val context = LocalContext.current
     val avatarPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -115,28 +123,55 @@ fun ProfileRoute(
         if (state.loggedOut) onLoggedOut()
     }
 
+    LaunchedEffect(state.errorMessage, state.user) {
+        val message = state.errorMessage
+        if (!message.isNullOrBlank() && state.user != null) {
+            snackbarHostState.showSnackbar(message)
+            viewModel.consumeError()
+        }
+    }
+
     LifecycleResumeEffect(Unit) {
         viewModel.refreshCounts()
         onPauseOrDispose { }
     }
 
-    ProfileScreen(
-        state = state,
-        onRetry = viewModel::load,
-        onEditAvatar = { showAvatarActions = true },
-        onEditPreferences = onEditPreferences,
-        onOpenBudget = onOpenBudget,
-        onOpenAreas = onOpenAreas,
-        onOpenInterests = onOpenInterests,
-        onOpenSaved = onOpenSaved,
-        onOpenArHistory = onOpenArHistory,
-        onOpenLanguage = { showLanguage = true },
-        onEditName = { showEditName = true },
-        onOpenPrivacy = { /* settings destination not exported */ },
-        onOpenHelp = { /* support destination not exported */ },
-        onOpenContact = { /* support destination not exported */ },
-        onLogout = viewModel::onLogout
-    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        ProfileScreen(
+            state = state,
+            onRetry = viewModel::load,
+            onEditAvatar = { showAvatarActions = true },
+            onEditPreferences = onEditPreferences,
+            onOpenBudget = onOpenBudget,
+            onOpenAreas = onOpenAreas,
+            onOpenInterests = onOpenInterests,
+            onOpenSaved = onOpenSaved,
+            onOpenArHistory = onOpenArHistory,
+            onOpenLanguage = { showLanguage = true },
+            onEditName = { showEditName = true },
+            onOpenPrivacy = onOpenPrivacy,
+            onOpenHelp = onOpenHelp,
+            onOpenContact = onOpenContact,
+            onLogout = viewModel::onLogout,
+            onOpenNotifications = onOpenNotifications
+        )
+        if (state.isSavingProfile) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.25f)),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = GeoMeNowColors.Teal500)
+            }
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+        )
+    }
 
     if (showLanguage) {
         AlertDialog(
@@ -242,6 +277,7 @@ fun ProfileScreen(
     onOpenHelp: () -> Unit,
     onOpenContact: () -> Unit,
     onLogout: () -> Unit,
+    onOpenNotifications: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -296,18 +332,21 @@ fun ProfileScreen(
                 .padding(top = GeoMeNowSpacing.Sp5, bottom = GeoMeNowSpacing.Sp8),
             verticalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp4)
         ) {
-            PreferencesSection(
-                preferences = state.preferences,
-                onEdit = onEditPreferences,
-                onOpenBudget = onOpenBudget,
-                onOpenAreas = onOpenAreas,
-                onOpenInterests = onOpenInterests
-            )
+            if (!state.isCorporatePortal) {
+                PreferencesSection(
+                    preferences = state.preferences,
+                    onEdit = onEditPreferences,
+                    onOpenBudget = onOpenBudget,
+                    onOpenAreas = onOpenAreas,
+                    onOpenInterests = onOpenInterests
+                )
+            }
             QuickAccessSection(
                 savedCount = state.savedCount,
                 arSessionsCount = state.arSessionsCount,
                 onOpenSaved = onOpenSaved,
-                onOpenArHistory = onOpenArHistory
+                onOpenArHistory = onOpenArHistory,
+                onOpenNotifications = onOpenNotifications
             )
             PermissionsSection(
                 permissions = state.permissions,
@@ -543,7 +582,7 @@ private fun ProfileAvatar(
         if (!avatarUrl.isNullOrBlank()) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
-                    .data(avatarUrl)
+                    .data(PropertyImageResolver.networkUrlOrNull(avatarUrl) ?: avatarUrl)
                     .crossfade(true)
                     .build(),
                 contentDescription = null,
@@ -639,7 +678,8 @@ private fun QuickAccessSection(
     savedCount: Int,
     arSessionsCount: Int,
     onOpenSaved: () -> Unit,
-    onOpenArHistory: () -> Unit
+    onOpenArHistory: () -> Unit,
+    onOpenNotifications: () -> Unit = {}
 ) {
     ProfileSectionCard(title = stringResource(R.string.profile_quick_access_title)) {
         ProfileRow(
@@ -656,6 +696,12 @@ private fun QuickAccessSection(
             subtitle = stringResource(R.string.profile_ar_history_count, arSessionsCount),
             onClick = onOpenArHistory,
             badgeCount = arSessionsCount
+        )
+        ProfileDivider()
+        ProfileRow(
+            icon = GeoIcons.Notifications,
+            title = stringResource(R.string.notifications_title),
+            onClick = onOpenNotifications
         )
     }
 }

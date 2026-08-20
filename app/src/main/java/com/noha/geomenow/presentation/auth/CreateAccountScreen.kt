@@ -47,6 +47,10 @@ fun CreateAccountRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var confirmVisible by rememberSaveable { mutableStateOf(false) }
+    val googleSignIn = rememberGoogleSignInLauncher(
+        onIdToken = { token -> viewModel.completeOAuth(OAuthProvider.GOOGLE, token) },
+        onError = { message -> viewModel.setOAuthError(message) }
+    )
     LaunchedEffect(state.registered) { if (state.registered) onRegistered() }
 
     val mismatch = state.confirmPassword.isNotEmpty() && state.confirmPassword != state.password
@@ -165,7 +169,7 @@ fun CreateAccountRoute(
                 stringResource(R.string.auth_continue_apple)
             },
             enabled = !state.isLoading
-        ) { viewModel.signInWithApple() }
+        ) { viewModel.onAppleSignInClicked() }
         Spacer(Modifier.height(12.dp))
         AuthSocialButton(
             mark = "G",
@@ -175,7 +179,13 @@ fun CreateAccountRoute(
                 stringResource(R.string.auth_continue_google)
             },
             enabled = !state.isLoading
-        ) { viewModel.signInWithGoogle() }
+        ) {
+            if (googleSignIn != null) {
+                googleSignIn.invoke()
+            } else {
+                viewModel.onGoogleSignInClicked()
+            }
+        }
         Spacer(Modifier.height(16.dp))
     }
 }

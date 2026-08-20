@@ -42,17 +42,19 @@ object PropertyImageResolver {
         drawableResFor(property.id, PropertyType.UNKNOWN)
 
     /**
-     * Prefer a real http(s) URL. Skip the retired demo CDN host so Coil does not
-     * request a host that no longer exists.
+     * Prefer a real http(s) URL. Relative Baangol media paths are expanded to
+     * absolute URLs. Skip the retired demo CDN host so Coil does not request a
+     * host that no longer exists.
      */
     fun networkUrlOrNull(thumbnailUrl: String?): String? {
-        val url = thumbnailUrl?.takeIf { it.isNotBlank() } ?: return null
-        if (url.contains("cdn.geomenow.com", ignoreCase = true)) return null
-        if (url.startsWith("http://", ignoreCase = true) ||
-            url.startsWith("https://", ignoreCase = true)
-        ) {
-            return url
+        val raw = thumbnailUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        if (raw.contains("cdn.geomenow.com", ignoreCase = true)) return null
+        val url = when {
+            raw.startsWith("http://", ignoreCase = true) ||
+                raw.startsWith("https://", ignoreCase = true) -> raw
+            raw.startsWith("/") -> "https://baangol.itcorner.qzz.io$raw"
+            else -> "https://baangol.itcorner.qzz.io/$raw"
         }
-        return null
+        return url
     }
 }

@@ -16,6 +16,24 @@ import com.noha.geoarlearning.domain.geomenow.repository.UserRepository
 import com.noha.geoarlearning.domain.geomenow.result.DataError
 import com.noha.geoarlearning.domain.geomenow.result.DataResult
 
+import com.noha.geoarlearning.domain.geomenow.model.ar.ArHistoryItem
+import com.noha.geoarlearning.domain.geomenow.model.auth.DeleteAccountRequest
+import com.noha.geoarlearning.domain.geomenow.model.common.MessageResponse
+import com.noha.geoarlearning.domain.geomenow.model.common.Money
+import com.noha.geoarlearning.domain.geomenow.model.common.PaginatedResponse
+import com.noha.geoarlearning.domain.geomenow.model.common.PaginationMeta
+import com.noha.geoarlearning.domain.geomenow.model.home.HistoryEventRequest
+import com.noha.geoarlearning.domain.geomenow.model.property.PropertySummary
+import com.noha.geoarlearning.domain.geomenow.model.property.PropertyType
+import com.noha.geoarlearning.domain.geomenow.model.saved.SavePropertyResult
+import com.noha.geoarlearning.domain.geomenow.model.user.DevicePermissions
+import com.noha.geoarlearning.domain.geomenow.model.user.UpdateUserRequest
+import com.noha.geoarlearning.domain.geomenow.model.user.User
+import com.noha.geoarlearning.domain.geomenow.model.user.UserPreferences
+import com.noha.geoarlearning.domain.geomenow.repository.UserRepository
+import com.noha.geoarlearning.domain.geomenow.result.DataError
+import com.noha.geoarlearning.domain.geomenow.result.DataResult
+
 open class FakeUserRepository : UserRepository {
     var savedIds: MutableSet<String> = linkedSetOf()
     var savedCatalog: List<PropertySummary> = emptyList()
@@ -33,6 +51,8 @@ open class FakeUserRepository : UserRepository {
         mimeType: String?
     ): DataResult<User> = unsupported()
     open override suspend fun removeAvatar(): DataResult<User> = unsupported()
+    open override suspend fun exportMyData(): DataResult<String> = unsupported()
+    open override suspend fun deleteAccount(request: DeleteAccountRequest): DataResult<MessageResponse> = unsupported()
     open override suspend fun getPreferences(): DataResult<UserPreferences> = unsupported()
     open override suspend fun updatePreferences(preferences: UserPreferences): DataResult<UserPreferences> = unsupported()
     open override suspend fun syncDevicePermissions(permissions: DevicePermissions): DataResult<Unit> = unsupported()

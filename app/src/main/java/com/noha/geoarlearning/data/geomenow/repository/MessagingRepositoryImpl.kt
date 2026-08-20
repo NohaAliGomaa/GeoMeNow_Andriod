@@ -17,9 +17,10 @@ class MessagingRepositoryImpl(
 ) : MessagingRepository {
     override suspend fun getConversations(
         cursor: String?,
-        query: String?
+        query: String?,
+        inbox: String?
     ): DataResult<PaginatedResponse<Conversation>> =
-        DataResultMapper.safeCall { dataSource.getConversations(cursor, query) }
+        DataResultMapper.safeCall { dataSource.getConversations(cursor, query, inbox) }
 
     override suspend fun getConversation(conversationId: String): DataResult<Conversation> =
         DataResultMapper.safeCall { dataSource.getConversation(conversationId) }

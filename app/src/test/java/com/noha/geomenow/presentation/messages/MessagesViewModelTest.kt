@@ -43,7 +43,8 @@ class MessagesViewModelTest {
         repository = FakeMessagingRepository()
         viewModel = MessagesViewModel(
             getConversations = com.noha.geomenow.domain.usecase.messaging.GetConversationsUseCase(repository),
-            getUpcoming = com.noha.geomenow.domain.usecase.viewing.GetUpcomingViewingsUseCase(FakeViewingRepository())
+            getUpcoming = com.noha.geomenow.domain.usecase.viewing.GetUpcomingViewingsUseCase(FakeViewingRepository()),
+            companyInbox = false
         )
     }
 
@@ -114,7 +115,7 @@ class FakeMessagingRepository : MessagingRepository {
         )
     )
 
-    override suspend fun getConversations(cursor: String?, query: String?): DataResult<PaginatedResponse<Conversation>> =
+    override suspend fun getConversations(cursor: String?, query: String?, inbox: String?): DataResult<PaginatedResponse<Conversation>> =
         when (mode) {
             Mode.Error -> DataResult.Error(DataError.Unknown("Failed to load conversations"))
             Mode.Empty -> DataResult.Success(PaginatedResponse(emptyList(), PaginationMeta(total = 0)))
@@ -165,4 +166,7 @@ private class FakeViewingRepository : com.noha.geoarlearning.domain.geomenow.rep
         viewingId: String,
         request: com.noha.geoarlearning.domain.geomenow.model.viewing.CancelAppointmentRequest
     ) = DataResult.Error(DataError.Unknown("n/a"))
+
+    override suspend fun updateStatus(viewingId: String, status: String) =
+        DataResult.Error(DataError.Unknown("n/a"))
 }

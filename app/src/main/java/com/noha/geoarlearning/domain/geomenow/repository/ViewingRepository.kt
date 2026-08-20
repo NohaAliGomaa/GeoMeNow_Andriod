@@ -20,4 +20,5 @@ interface ViewingRepository {
         viewingId: String,
         request: CancelAppointmentRequest
     ): DataResult<CancelAppointmentResult>
+    suspend fun updateStatus(viewingId: String, status: String): DataResult<Appointment>
 }

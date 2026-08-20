@@ -79,7 +79,7 @@ class AgentChatViewModel @Inject constructor(
                                     loading = false,
                                     conversation = conversationResult.data,
                                     messages = emptyList(),
-                                    error = null
+                                    error = messagesResult.error.userMessage
                                 )
                             }
                         }

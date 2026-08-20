@@ -8,6 +8,7 @@ import com.noha.geoarlearning.data.geomenow.repository.AiRepositoryImpl
 import com.noha.geoarlearning.data.geomenow.repository.ArExperienceRepositoryImpl
 import com.noha.geoarlearning.data.geomenow.repository.AuthRepositoryImpl
 import com.noha.geoarlearning.data.geomenow.repository.ContentRepositoryImpl
+import com.noha.geoarlearning.data.geomenow.repository.CorporateRepositoryImpl
 import com.noha.geoarlearning.data.geomenow.repository.DirectionsRepositoryImpl
 import com.noha.geoarlearning.data.geomenow.repository.HomeRepositoryImpl
 import com.noha.geoarlearning.data.geomenow.repository.MessagingRepositoryImpl
@@ -21,6 +22,7 @@ import com.noha.geoarlearning.domain.geomenow.repository.AiRepository
 import com.noha.geoarlearning.domain.geomenow.repository.ArExperienceRepository
 import com.noha.geoarlearning.domain.geomenow.repository.AuthRepository
 import com.noha.geoarlearning.domain.geomenow.repository.ContentRepository
+import com.noha.geoarlearning.domain.geomenow.repository.CorporateRepository
 import com.noha.geoarlearning.domain.geomenow.repository.DirectionsRepository
 import com.noha.geoarlearning.domain.geomenow.repository.HomeRepository
 import com.noha.geoarlearning.domain.geomenow.repository.MessagingRepository
@@ -119,4 +121,9 @@ object DataModule {
             (dataSource as? BaangolDataSource)?.observeNotificationStream()
                 ?: kotlinx.coroutines.flow.emptyFlow()
         }
+
+    @Provides
+    @Singleton
+    fun provideCorporateRepository(dataSource: GeoMeNowDataSource): CorporateRepository =
+        CorporateRepositoryImpl(dataSource)
 }

@@ -1,6 +1,5 @@
 package com.noha.geomenow.presentation.ar
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,8 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,7 +41,7 @@ import com.noha.geomenow.designsystem.theme.GeoMeNowSpacing
 import com.noha.geomenow.designsystem.theme.GeoMeNowType
 import com.noha.geomenow.domain.usecase.profile.GetArHistoryParams
 import com.noha.geomenow.domain.usecase.profile.GetArHistoryUseCase
-import com.noha.geomenow.presentation.common.PropertyImageResolver
+import com.noha.geomenow.presentation.common.PropertyPhoto
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -183,21 +180,18 @@ private fun ArHistoryRow(item: ArHistoryItem, onClick: () -> Unit) {
                 shape = GeoMeNowShapes.Medium,
                 modifier = Modifier.size(64.dp)
             ) {
-                Image(
-                    painter = painterResource(
-                        PropertyImageResolver.drawableResFor(
-                            property?.id.orEmpty(),
-                            property?.propertyType ?: PropertyType.UNKNOWN
-                        )
-                    ),
+                PropertyPhoto(
+                    thumbnailUrl = property?.thumbnailUrl,
+                    propertyId = property?.id.orEmpty(),
                     contentDescription = property?.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize(),
+                    propertyType = property?.propertyType ?: PropertyType.UNKNOWN
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = property?.title ?: stringResource(R.string.ar_fallback_property),
+                    text = property?.title?.takeIf { it.isNotBlank() }
+                        ?: stringResource(R.string.ar_fallback_property),
                     style = GeoMeNowType.HeadingS,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

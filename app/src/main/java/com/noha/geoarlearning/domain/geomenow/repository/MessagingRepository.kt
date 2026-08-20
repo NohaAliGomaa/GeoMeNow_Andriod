@@ -12,7 +12,8 @@ import com.noha.geoarlearning.domain.geomenow.result.DataResult
 interface MessagingRepository {
     suspend fun getConversations(
         cursor: String? = null,
-        query: String? = null
+        query: String? = null,
+        inbox: String? = null
     ): DataResult<PaginatedResponse<Conversation>>
 
     suspend fun getConversation(conversationId: String): DataResult<Conversation>

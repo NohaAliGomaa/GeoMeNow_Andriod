@@ -1,7 +1,11 @@
 package com.noha.geomenow.presentation.auth
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +48,14 @@ fun SignInRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    val googleSignIn = rememberGoogleSignInLauncher(
+        onIdToken = { token -> viewModel.completeOAuth(OAuthProvider.GOOGLE, token) },
+        onError = { message -> viewModel.setOAuthError(message) }
+    )
+
+    LaunchedEffect(Unit) {
+        viewModel.resetPortalSelection()
+    }
 
     LaunchedEffect(state.signedIn) {
         if (state.signedIn) onSignedIn()
@@ -72,7 +84,36 @@ fun SignInRoute(
             fontSize = 15.sp,
             lineHeight = 21.sp
         )
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !state.corporatePortal,
+                onClick = { viewModel.onCorporatePortalChange(false) },
+                label = { Text(stringResource(R.string.auth_portal_consumer)) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = GeoMeNowColors.Teal500,
+                    selectedLabelColor = GeoMeNowColors.White
+                )
+            )
+            FilterChip(
+                selected = state.corporatePortal,
+                onClick = { viewModel.onCorporatePortalChange(true) },
+                label = { Text(stringResource(R.string.auth_portal_company)) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = GeoMeNowColors.Teal500,
+                    selectedLabelColor = GeoMeNowColors.White
+                )
+            )
+        }
+        if (state.corporatePortal) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.auth_portal_company_helper),
+                color = GeoMeNowColors.Neutral600,
+                fontSize = 12.sp
+            )
+        }
+        Spacer(Modifier.height(16.dp))
         GeoTextField(
             value = state.identifier,
             onValueChange = viewModel::onIdentifierChange,
@@ -146,7 +187,7 @@ fun SignInRoute(
                 stringResource(R.string.auth_continue_apple)
             },
             enabled = !state.isLoading
-        ) { viewModel.signInWithApple() }
+        ) { viewModel.onAppleSignInClicked() }
         Spacer(Modifier.height(12.dp))
         AuthSocialButton(
             mark = "G",
@@ -156,7 +197,13 @@ fun SignInRoute(
                 stringResource(R.string.auth_continue_google)
             },
             enabled = !state.isLoading
-        ) { viewModel.signInWithGoogle() }
+        ) {
+            if (googleSignIn != null) {
+                googleSignIn.invoke()
+            } else {
+                viewModel.onGoogleSignInClicked()
+            }
+        }
 
         Spacer(Modifier.height(28.dp))
         AuthTermsFooter()

@@ -16,6 +16,11 @@ object GeoMeNowRoutes {
     const val SETUP_GRAPH = "setup"
     const val LOCATION_GATE = "location_gate"
     const val MAIN_GRAPH = "main"
+    const val CORPORATE_GRAPH = "corporate"
+    const val CORPORATE_HOME = "corporate/home"
+    const val CORPORATE_LISTING_EDIT = "corporate/listing/{propertyId}"
+    fun corporateListing(propertyId: String) = "corporate/listing/$propertyId"
+    const val NOTIFICATIONS = "notifications"
 
     // ── Onboarding ───────────────────────────────────────────────
     const val ONBOARDING_STEP_1 = "onboarding/1"
@@ -27,6 +32,9 @@ object GeoMeNowRoutes {
     const val SIGN_IN = "auth/sign_in"
     const val CREATE_ACCOUNT = "auth/create_account"
     const val FORGOT_PASSWORD = "auth/forgot_password"
+    const val RESET_PASSWORD = "auth/reset_password/{email}"
+    fun resetPassword(email: String) =
+        "auth/reset_password/${android.net.Uri.encode(email)}"
 
     // ── Post-auth setup ──────────────────────────────────────────
     const val PERSONALIZATION_STEP_1 = "setup/personalization/1"
@@ -50,6 +58,9 @@ object GeoMeNowRoutes {
     const val MESSAGES = "main/messages/inbox"
     const val PROFILE = "main/profile/me"
     const val PROFILE_EDIT = "main/profile/edit/{kind}"
+    const val PROFILE_PRIVACY = "main/profile/privacy"
+    const val PROFILE_HELP = "main/profile/help"
+    const val PROFILE_CONTACT = "main/profile/contact"
     fun profileEdit(kind: String) = "main/profile/edit/$kind"
 
     // ── Stack destinations (over main, hide bottom bar) ──────────

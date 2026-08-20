@@ -41,6 +41,28 @@ class GeoMeNowSession(context: Context) {
     val userEmail: String?
         get() = prefs.getString(KEY_USER_EMAIL, null)
 
+    val roles: List<String>
+        get() = readList(KEY_ROLES)
+
+    val permissions: List<String>
+        get() = readList(KEY_PERMISSIONS)
+
+    val companyId: String?
+        get() = prefs.getString(KEY_COMPANY_ID, null)
+
+    val isCorporateCustomer: Boolean
+        get() = roles.contains("corporate_customer")
+
+    val isAgent: Boolean
+        get() = roles.contains("agent")
+
+    /** Corporate customer or agent — listing management portal. */
+    val isCorporatePortal: Boolean
+        get() = isCorporateCustomer || isAgent
+
+    fun hasPermission(permission: String): Boolean =
+        permissions.contains(permission)
+
     val locationLatitude: Double?
         get() = if (prefs.contains(KEY_LAT)) prefs.getString(KEY_LAT, null)?.toDoubleOrNull() else null
 
@@ -124,16 +146,30 @@ class GeoMeNowSession(context: Context) {
      * com.noha.geoarlearning.data.geomenow.remote.baangol.BaangolTokenStore], which
      * keeps it encrypted; it must never be duplicated into these preferences.
      */
-    fun setAuthenticated(userId: String, name: String, email: String) {
-        prefs.edit()
+    fun setAuthenticated(
+        userId: String,
+        name: String,
+        email: String,
+        roles: List<String> = emptyList(),
+        companyId: String? = null,
+        permissions: List<String> = emptyList()
+    ) {
+        val edit = prefs.edit()
             .putBoolean(KEY_LOGGED_IN, true)
             .putBoolean(KEY_GUEST, false)
             .putString(KEY_USER_ID, userId)
             .putString(KEY_USER_NAME, name)
             .putString(KEY_USER_EMAIL, email)
+            .putString(KEY_ROLES, JSONArray(roles).toString())
+            .putString(KEY_PERMISSIONS, JSONArray(permissions).toString())
             // Purge tokens written in the clear by earlier builds.
             .remove(KEY_ACCESS_TOKEN)
-            .apply()
+        if (companyId.isNullOrBlank()) edit.remove(KEY_COMPANY_ID)
+        else edit.putString(KEY_COMPANY_ID, companyId)
+        if (roles.contains("corporate_customer") || roles.contains("agent")) {
+            edit.putBoolean(KEY_SETUP, true)
+        }
+        edit.apply()
     }
 
     /**
@@ -148,6 +184,9 @@ class GeoMeNowSession(context: Context) {
             .putString(KEY_USER_ID, "u_guest")
             .putString(KEY_USER_NAME, "Guest")
             .remove(KEY_USER_EMAIL)
+            .remove(KEY_ROLES)
+            .remove(KEY_PERMISSIONS)
+            .remove(KEY_COMPANY_ID)
             .remove(KEY_ACCESS_TOKEN)
             .apply()
     }
@@ -166,6 +205,9 @@ class GeoMeNowSession(context: Context) {
             .remove(KEY_USER_ID)
             .remove(KEY_USER_NAME)
             .remove(KEY_USER_EMAIL)
+            .remove(KEY_ROLES)
+            .remove(KEY_PERMISSIONS)
+            .remove(KEY_COMPANY_ID)
             .remove(KEY_ACCESS_TOKEN)
             .apply()
     }
@@ -188,6 +230,7 @@ class GeoMeNowSession(context: Context) {
         return when {
             !isOnboardingCompleted -> "onboarding"
             !canAccessMain -> "auth"
+            isCorporatePortal -> "corporate"
             !isSetupCompleted -> "setup"
             locationLatitude == null || locationLongitude == null || isLegacyDemoLocation() -> "location_gate"
             else -> "main"
@@ -213,6 +256,9 @@ class GeoMeNowSession(context: Context) {
         private const val KEY_USER_ID = "user_id"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_USER_EMAIL = "user_email"
+        private const val KEY_ROLES = "user_roles"
+        private const val KEY_PERMISSIONS = "user_permissions"
+        private const val KEY_COMPANY_ID = "company_id"
         private const val KEY_ACCESS_TOKEN = "access_token"
         private const val KEY_LAT = "location_latitude"
         private const val KEY_LNG = "location_longitude"

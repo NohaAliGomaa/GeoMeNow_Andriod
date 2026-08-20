@@ -33,6 +33,11 @@ android {
         // Free OpenRouteService key (optional). If blank, RoutingService uses OSRM.
         val orsApiKey = localProperties.getProperty("ORS_API_KEY", "")
         buildConfigField("String", "ORS_API_KEY", "\"$orsApiKey\"")
+
+        // Google Sign-In web client ID (OAuth 2.0 Web client). Required for id_token.
+        // Same value configured in Baangol admin → Settings → Mobile auth & support.
+        val googleWebClientId = localProperties.getProperty("BAANGOL_GOOGLE_WEB_CLIENT_ID", "244829174059-t9mgnbedhe8ojulj088ar7cu8dmg6fss.apps.googleusercontent.com")
+        buildConfigField("String", "BAANGOL_GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
     buildTypes {
@@ -72,6 +77,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.google.play.services.location)
     implementation(libs.google.play.services.maps)
+    implementation(libs.google.play.services.auth)
     implementation(libs.google.maps.compose)
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)

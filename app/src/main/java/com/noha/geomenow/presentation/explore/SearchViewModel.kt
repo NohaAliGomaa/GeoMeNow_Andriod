@@ -20,6 +20,7 @@ import android.content.Context
 import com.noha.geomenow.data.session.GeoMeNowSession
 import com.noha.geomenow.data.session.resolveGeoMeNowCoordinates
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -101,7 +102,7 @@ class SearchViewModel @Inject constructor(
 
     fun onQueryChange(value: String) {
         _uiState.update { it.copy(query = value) }
-        search(reset = true)
+        search(reset = true, debounceMs = 300)
     }
 
     fun onFilterSelected(index: Int) {
@@ -170,6 +171,31 @@ class SearchViewModel @Inject constructor(
         search(reset = true)
     }
 
+    fun saveCurrentSearch() {
+        if (session.isGuest) return
+        val state = _uiState.value
+        val name = state.query.trim().ifBlank { "Saved search" }
+        viewModelScope.launch {
+            when (
+                val result = searchRepository.createSavedSearch(
+                    com.noha.geoarlearning.domain.geomenow.model.search.CreateSavedSearchRequest(
+                        name = name,
+                        filters = SearchFilter(
+                            query = state.query.trim().ifBlank { null },
+                            types = state.propertyTypes.toList(),
+                            priceMax = state.priceMax,
+                            bedsMin = state.bedsMin,
+                            area = state.selectedAreaId
+                        )
+                    )
+                )
+            ) {
+                is DataResult.Success -> loadHistory()
+                is DataResult.Error -> _uiState.update { it.copy(errorMessage = result.error.userMessage) }
+            }
+        }
+    }
+
     fun retry() {
         search(reset = true)
     }
@@ -179,9 +205,10 @@ class SearchViewModel @Inject constructor(
         search(reset = false)
     }
 
-    private fun search(reset: Boolean) {
+    private fun search(reset: Boolean, debounceMs: Long = 0) {
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
+            if (debounceMs > 0) delay(debounceMs)
             val current = _uiState.value
             _uiState.update {
                 if (reset) {

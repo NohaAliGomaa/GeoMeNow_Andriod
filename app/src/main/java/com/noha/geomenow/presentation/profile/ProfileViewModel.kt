@@ -18,6 +18,7 @@ import com.noha.geomenow.domain.usecase.profile.GetSavedPropertiesParams
 import com.noha.geomenow.domain.usecase.profile.GetSavedPropertiesUseCase
 import com.noha.geomenow.domain.usecase.profile.GetUserPreferencesUseCase
 import com.noha.geomenow.domain.usecase.profile.UpdateUserUseCase
+import com.noha.geoarlearning.R
 import com.noha.geoarlearning.domain.geomenow.model.user.UpdateUserRequest
 import com.noha.geoarlearning.domain.geomenow.repository.UserRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 import javax.inject.Inject
 
 data class ProfilePermissionUi(
@@ -40,6 +42,7 @@ data class ProfileUiState(
     val isLoggingOut: Boolean = false,
     val isSavingProfile: Boolean = false,
     val isGuest: Boolean = false,
+    val isCorporatePortal: Boolean = false,
     val user: User? = null,
     val preferences: UserPreferences? = null,
     val savedCount: Int = 0,
@@ -53,7 +56,7 @@ data class ProfileUiState(
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
-    @ApplicationContext context: Context,
+    @param:ApplicationContext private val appContext: Context,
     private val getCurrentUser: GetCurrentUserUseCase,
     private val getUserPreferences: GetUserPreferencesUseCase,
     private val getSavedProperties: GetSavedPropertiesUseCase,
@@ -63,7 +66,7 @@ class ProfileViewModel @Inject constructor(
     private val userRepository: UserRepository
 ) : ViewModel() {
 
-    private val session = GeoMeNowSession(context)
+    private val session = GeoMeNowSession(appContext)
     private val _uiState = MutableStateFlow(ProfileUiState(isGuest = session.isGuest))
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
 
@@ -74,7 +77,7 @@ class ProfileViewModel @Inject constructor(
     fun load() {
         viewModelScope.launch {
             val guest = session.isGuest
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, isGuest = guest) }
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, isGuest = guest, isCorporatePortal = session.isCorporatePortal) }
             if (guest) {
                 _uiState.update {
                     it.copy(
@@ -195,7 +198,10 @@ class ProfileViewModel @Inject constructor(
                     session.setAuthenticated(
                         userId = result.data.id,
                         name = result.data.fullName,
-                        email = result.data.email
+                        email = result.data.email,
+                        roles = result.data.roles,
+                        companyId = result.data.companyId,
+                        permissions = result.data.permissions
                     )
                     _uiState.update {
                         it.copy(
@@ -216,7 +222,16 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
+    fun consumeError() {
+        _uiState.update { it.copy(errorMessage = null) }
+    }
+
     fun uploadAvatar(fileName: String, bytes: ByteArray, mimeType: String?) {
+        val validation = validateAvatar(fileName, bytes, mimeType)
+        if (validation != null) {
+            _uiState.update { it.copy(errorMessage = validation) }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isSavingProfile = true, errorMessage = null) }
             when (val result = userRepository.uploadAvatar(fileName, bytes, mimeType)) {
@@ -283,5 +298,31 @@ class ProfileViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun validateAvatar(
+        fileName: String,
+        bytes: ByteArray,
+        mimeType: String?
+    ): String? {
+        if (bytes.isEmpty()) {
+            return appContext.getString(R.string.profile_avatar_required)
+        }
+        if (bytes.size > AVATAR_MAX_BYTES) {
+            return appContext.getString(R.string.profile_avatar_too_large)
+        }
+        val extension = fileName.substringAfterLast('.', "").lowercase(Locale.US)
+        val allowedExt = setOf("jpg", "jpeg", "png", "webp")
+        val allowedMime = setOf("image/jpeg", "image/png", "image/webp")
+        val mime = mimeType?.lowercase(Locale.US)
+        return when {
+            extension !in allowedExt && (mime == null || mime !in allowedMime) ->
+                appContext.getString(R.string.profile_avatar_invalid_type)
+            else -> null
+        }
+    }
+
+    private companion object {
+        const val AVATAR_MAX_BYTES = 5 * 1024 * 1024
     }
 }

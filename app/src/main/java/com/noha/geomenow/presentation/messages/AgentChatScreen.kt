@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -570,22 +571,28 @@ private fun MessageList(
 
 @Composable
 private fun TextBubble(message: Message) {
-    val isUser = message.sender == MessageSender.USER
+    // USER = "mine" (consumer, corporate, or agent who sent it). AGENT/SYSTEM = other side.
+    val isMine = message.sender == MessageSender.USER
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+        horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = if (isUser) GeoMeNowColors.Teal500 else GeoMeNowColors.Neutral100,
-            modifier = Modifier.fillMaxWidth(0.82f)
+            shape = RoundedCornerShape(
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomStart = if (isMine) 18.dp else 4.dp,
+                bottomEnd = if (isMine) 4.dp else 18.dp
+            ),
+            color = if (isMine) GeoMeNowColors.Teal500 else GeoMeNowColors.Neutral100,
+            modifier = Modifier.widthIn(max = 300.dp)
         ) {
             Text(
                 text = message.text.orEmpty(),
-                color = if (isUser) GeoMeNowColors.White else GeoMeNowColors.Neutral900,
+                color = if (isMine) GeoMeNowColors.White else GeoMeNowColors.Neutral900,
                 fontSize = 15.sp,
                 lineHeight = 22.sp,
-                modifier = Modifier.padding(14.dp)
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }
     }

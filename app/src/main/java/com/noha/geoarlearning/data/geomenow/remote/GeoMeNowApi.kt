@@ -21,12 +21,12 @@ import com.noha.geoarlearning.domain.geomenow.model.ar.VpsScanProgress
 import com.noha.geoarlearning.domain.geomenow.model.ar.VpsScanRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.AuthTokens
 import com.noha.geoarlearning.domain.geomenow.model.auth.Authentication
+import com.noha.geoarlearning.domain.geomenow.model.auth.DeleteAccountRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.ForgotPasswordRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.LoginRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.LogoutRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.OAuthProvider
 import com.noha.geoarlearning.domain.geomenow.model.auth.OAuthRequest
-import com.noha.geoarlearning.domain.geomenow.model.auth.PasswordResetResult
 import com.noha.geoarlearning.domain.geomenow.model.auth.RefreshTokenRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.RegisterRequest
 import com.noha.geoarlearning.domain.geomenow.model.auth.ResetPasswordRequest
@@ -35,6 +35,8 @@ import com.noha.geoarlearning.domain.geomenow.model.common.PaginatedResponse
 import com.noha.geoarlearning.domain.geomenow.model.content.FaqItem
 import com.noha.geoarlearning.domain.geomenow.model.content.LegalDocument
 import com.noha.geoarlearning.domain.geomenow.model.content.OnboardingContent
+import com.noha.geoarlearning.domain.geomenow.model.content.SupportHelpContent
+import com.noha.geoarlearning.domain.geomenow.model.content.SupportPrivacyContent
 import com.noha.geoarlearning.domain.geomenow.model.content.SupportTicket
 import com.noha.geoarlearning.domain.geomenow.model.content.SupportTicketRequest
 import com.noha.geoarlearning.domain.geomenow.model.home.HistoryEventRequest
@@ -94,7 +96,7 @@ interface GeoMeNowApi {
     suspend fun refreshToken(request: RefreshTokenRequest): ApiResult<AuthTokens>
     suspend fun logout(request: LogoutRequest): ApiResult<Unit>
     suspend fun forgotPassword(request: ForgotPasswordRequest): ApiResult<MessageResponse>
-    suspend fun resetPassword(request: ResetPasswordRequest): ApiResult<PasswordResetResult>
+    suspend fun resetPassword(request: ResetPasswordRequest): ApiResult<Authentication>
 
     // Me / profile
     suspend fun getMe(): ApiResult<User>
@@ -105,6 +107,8 @@ interface GeoMeNowApi {
         mimeType: String?
     ): ApiResult<User>
     suspend fun removeAvatar(): ApiResult<User>
+    suspend fun exportMyData(): ApiResult<String>
+    suspend fun deleteAccount(request: DeleteAccountRequest): ApiResult<MessageResponse>
     suspend fun getPreferences(): ApiResult<UserPreferences>
     suspend fun updatePreferences(preferences: UserPreferences): ApiResult<UserPreferences>
     suspend fun postDevicePermissions(permissions: DevicePermissions): ApiResult<Unit>
@@ -160,7 +164,11 @@ interface GeoMeNowApi {
     suspend fun getDirections(request: DirectionsRequest): ApiResult<NavigationRoute>
 
     // Messaging
-    suspend fun getConversations(cursor: String? = null, query: String? = null): ApiResult<PaginatedResponse<Conversation>>
+    suspend fun getConversations(
+        cursor: String? = null,
+        query: String? = null,
+        inbox: String? = null
+    ): ApiResult<PaginatedResponse<Conversation>>
     suspend fun getConversation(conversationId: String): ApiResult<Conversation>
     suspend fun createConversation(request: CreateConversationRequest): ApiResult<Conversation>
     suspend fun getMessages(conversationId: String, cursor: String? = null): ApiResult<PaginatedResponse<Message>>
@@ -187,11 +195,14 @@ interface GeoMeNowApi {
     suspend fun getViewing(viewingId: String): ApiResult<Appointment>
     suspend fun rescheduleViewing(viewingId: String, request: RescheduleAppointmentRequest): ApiResult<Appointment>
     suspend fun cancelViewing(viewingId: String, request: CancelAppointmentRequest): ApiResult<CancelAppointmentResult>
+    suspend fun patchViewingStatus(viewingId: String, status: String): ApiResult<Appointment>
 
     // Agents / content / support / notifications
     suspend fun getAgent(agentId: String): ApiResult<Agent>
     suspend fun getFaqs(): ApiResult<List<FaqItem>>
     suspend fun getLegalDocument(doc: String): ApiResult<LegalDocument>
+    suspend fun getSupportPrivacy(): ApiResult<SupportPrivacyContent>
+    suspend fun getSupportHelp(): ApiResult<SupportHelpContent>
     suspend fun getOnboardingContent(): ApiResult<OnboardingContent>
     suspend fun createSupportTicket(request: SupportTicketRequest): ApiResult<SupportTicket>
     suspend fun getNotifications(cursor: String? = null): ApiResult<PaginatedResponse<AppNotification>>

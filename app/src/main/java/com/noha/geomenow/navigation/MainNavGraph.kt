@@ -7,6 +7,9 @@ import androidx.navigation.navDeepLink
 import androidx.navigation.navigation
 import com.noha.geomenow.presentation.home.HomeRoute
 import com.noha.geomenow.presentation.explore.SearchRoute
+import com.noha.geomenow.presentation.profile.ContactSupportRoute
+import com.noha.geomenow.presentation.profile.HelpSupportRoute
+import com.noha.geomenow.presentation.profile.PrivacyDataRoute
 import com.noha.geomenow.presentation.profile.ProfileRoute
 import com.noha.geomenow.presentation.profile.ProfileEditRoute
 import com.noha.geomenow.presentation.messages.MessagesRoute
@@ -133,6 +136,10 @@ private fun NavGraphBuilder.profileTab(navController: NavHostController) {
                 onOpenBudget = { navController.navigate(GeoMeNowRoutes.profileEdit("budget")) },
                 onOpenAreas = { navController.navigate(GeoMeNowRoutes.profileEdit("areas")) },
                 onOpenInterests = { navController.navigate(GeoMeNowRoutes.profileEdit("interests")) },
+                onOpenNotifications = { navController.navigate(GeoMeNowRoutes.NOTIFICATIONS) },
+                onOpenPrivacy = { navController.navigate(GeoMeNowRoutes.PROFILE_PRIVACY) },
+                onOpenHelp = { navController.navigate(GeoMeNowRoutes.PROFILE_HELP) },
+                onOpenContact = { navController.navigate(GeoMeNowRoutes.PROFILE_CONTACT) },
                 onLoggedOut = {
                     navController.navigate(GeoMeNowRoutes.AUTH_GRAPH) {
                         popUpTo(navController.graph.id) { inclusive = true }
@@ -151,6 +158,26 @@ private fun NavGraphBuilder.profileTab(navController: NavHostController) {
         ) { entry ->
             val kind = entry.arguments?.getString("kind") ?: "preferences"
             ProfileEditRoute(kind = kind, onBack = { navController.popBackStack() })
+        }
+        composable(GeoMeNowRoutes.PROFILE_PRIVACY) {
+            PrivacyDataRoute(
+                onBack = { navController.popBackStack() },
+                onAccountDeleted = {
+                    navController.navigate(GeoMeNowRoutes.AUTH_GRAPH) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            )
+        }
+        composable(GeoMeNowRoutes.PROFILE_HELP) {
+            HelpSupportRoute(
+                onBack = { navController.popBackStack() },
+                onOpenContact = { navController.navigate(GeoMeNowRoutes.PROFILE_CONTACT) }
+            )
+        }
+        composable(GeoMeNowRoutes.PROFILE_CONTACT) {
+            ContactSupportRoute(onBack = { navController.popBackStack() })
         }
     }
 }

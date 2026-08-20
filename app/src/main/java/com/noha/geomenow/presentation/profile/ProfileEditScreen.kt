@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -68,7 +69,10 @@ class ProfileEditViewModel @Inject constructor(
             _loading.value = true
             when (val r = repository.getPreferences()) {
                 is DataResult.Success -> _prefs.value = r.data
-                is DataResult.Error -> _error.value = r.error.userMessage
+                is DataResult.Error -> {
+                    _error.value = r.error.userMessage
+                    if (_prefs.value == null) _prefs.value = UserPreferences()
+                }
             }
             _loading.value = false
         }
@@ -115,16 +119,27 @@ fun ProfileEditRoute(
         }
         return
     }
+    val isFullEditor = kind == "preferences"
     val currency = prefs?.budget?.currency?.takeIf { it.isNotBlank() } ?: "SAR"
     var mode by remember(prefs) { mutableStateOf(prefs?.transactionModes?.firstOrNull() ?: TransactionMode.RENT) }
-    val sliderRange = if (mode == TransactionMode.BUY) BUY_BUDGET_RANGE else RENT_BUDGET_RANGE
-    var budget by remember(prefs) {
+    var modes by remember(prefs) {
         mutableStateOf(
-            (prefs?.budget?.max ?: if (mode == TransactionMode.BUY) 2_500_000.0 else 3_000.0)
-                .toFloat()
+            prefs?.transactionModes?.toSet()?.ifEmpty { setOf(TransactionMode.RENT) }
+                ?: setOf(TransactionMode.RENT)
         )
     }
-    LaunchedEffect(mode) {
+    val rentOnly = if (isFullEditor) {
+        TransactionMode.RENT in modes && TransactionMode.BUY !in modes
+    } else {
+        mode == TransactionMode.RENT
+    }
+    val sliderRange = if (rentOnly) RENT_BUDGET_RANGE else BUY_BUDGET_RANGE
+    var budget by remember(prefs) {
+        mutableStateOf(
+            (prefs?.budget?.max ?: if (rentOnly) 3_000.0 else 2_500_000.0).toFloat()
+        )
+    }
+    LaunchedEffect(mode, modes) {
         budget = budget.coerceIn(sliderRange.start, sliderRange.endInclusive)
     }
     val areaChoices = listOf(
@@ -151,19 +166,27 @@ fun ProfileEditRoute(
     var areas by remember(prefs) { mutableStateOf(prefs?.preferredAreas?.toSet() ?: emptySet()) }
     var interests by remember(prefs) { mutableStateOf(prefs?.interests?.toSet() ?: emptySet()) }
     var types by remember(prefs) { mutableStateOf(prefs?.propertyTypes?.toSet() ?: emptySet()) }
+    var beds by remember(prefs) { mutableIntStateOf(prefs?.bedsMin ?: 0) }
+    var baths by remember(prefs) { mutableIntStateOf(prefs?.bathsMin ?: 0) }
 
     val title = when (kind) {
         "budget" -> stringResource(R.string.profile_edit_budget_title)
         "areas" -> stringResource(R.string.profile_edit_areas_title)
         "interests" -> stringResource(R.string.profile_edit_interests_title)
         "property_types" -> stringResource(R.string.profile_edit_types_title)
+        "preferences" -> stringResource(R.string.profile_preferences_title)
         else -> stringResource(R.string.profile_edit_fallback_title)
+    }
+    val subtitle = if (isFullEditor) {
+        stringResource(R.string.profile_preferences_body)
+    } else {
+        stringResource(R.string.profile_edit_subtitle)
     }
 
     Column(Modifier.fillMaxSize().background(GeoMeNowColors.White).padding(horizontal = 24.dp, vertical = 22.dp)) {
         Text(title, color = GeoMeNowColors.Neutral900, fontSize = 28.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
         Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.profile_edit_subtitle), color = GeoMeNowColors.Neutral600, fontSize = 15.sp)
+        Text(subtitle, color = GeoMeNowColors.Neutral600, fontSize = 15.sp)
         Spacer(Modifier.height(20.dp))
 
         GeoPullToRefresh(
@@ -175,48 +198,68 @@ fun ProfileEditRoute(
             when (kind) {
                 "budget" -> {
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TransactionMode.entries.take(2).forEach { option ->
-                                val optionLabel = when (option) {
-                                    TransactionMode.BUY -> stringResource(R.string.profile_mode_buy)
-                                    TransactionMode.RENT -> stringResource(R.string.profile_mode_rent)
-                                    else -> option.name
-                                }
-                                Surface(
-                                    onClick = { mode = option },
-                                    shape = RoundedCornerShape(20.dp),
-                                    color = if (mode == option) GeoMeNowColors.Teal500 else GeoMeNowColors.Neutral100
-                                ) { Text(optionLabel, color = if (mode == option) GeoMeNowColors.White else GeoMeNowColors.Neutral800, modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) }
-                            }
-                        }
-                        Spacer(Modifier.height(18.dp))
-                        val amount = NumberFormat.getIntegerInstance(Locale.US).format(budget.toLong())
-                        val periodSuffix = if (mode == TransactionMode.RENT) {
-                            stringResource(R.string.profile_edit_month)
-                        } else {
-                            ""
-                        }
-                        Text(
-                            "${budgetSymbol(currency)}$amount$periodSuffix",
-                            color = GeoMeNowColors.Teal700,
-                            fontSize = 30.sp,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+                        TransactionModeChips(
+                            selected = setOf(mode),
+                            onToggle = { mode = it }
                         )
-                        Slider(
-                            value = budget.coerceIn(sliderRange.start, sliderRange.endInclusive),
-                            onValueChange = { budget = it },
-                            valueRange = sliderRange
+                        Spacer(Modifier.height(18.dp))
+                        BudgetAmountSlider(
+                            currency = currency,
+                            rentOnly = mode == TransactionMode.RENT,
+                            budget = budget,
+                            sliderRange = sliderRange,
+                            onBudget = { budget = it }
                         )
                     }
                 }
-                "areas" -> items(areaChoices) { (value, label) ->
-                    SelectProfileChoice(label, value in areas) { areas = if (value in areas) areas - value else areas + value }
-                }
-                "interests" -> items(interestChoices) { (value, label) ->
-                    SelectProfileChoice(label, value in interests) { interests = if (value in interests) interests - value else interests + value }
-                }
-                "property_types" -> items(typeChoices) { (value, label) ->
-                    SelectProfileChoice(label, value in types) { types = if (value in types) types - value else types + value }
+                "areas" -> preferenceChoices(areaChoices, areas) { areas = it }
+                "interests" -> preferenceChoices(interestChoices, interests) { interests = it }
+                "property_types" -> preferenceChoices(typeChoices, types) { types = it }
+                "preferences" -> {
+                    item { PreferenceSectionTitle(stringResource(R.string.profile_interested_in)) }
+                    item {
+                        TransactionModeChips(
+                            selected = modes,
+                            onToggle = { option ->
+                                modes = if (option in modes) {
+                                    (modes - option).ifEmpty { modes }
+                                } else {
+                                    modes + option
+                                }
+                            }
+                        )
+                    }
+                    item { PreferenceSectionTitle(stringResource(R.string.profile_budget)) }
+                    item {
+                        BudgetAmountSlider(
+                            currency = currency,
+                            rentOnly = rentOnly,
+                            budget = budget,
+                            sliderRange = sliderRange,
+                            onBudget = { budget = it }
+                        )
+                    }
+                    item { PreferenceSectionTitle(stringResource(R.string.profile_preferred_areas)) }
+                    preferenceChoices(areaChoices, areas) { areas = it }
+                    item { PreferenceSectionTitle(stringResource(R.string.profile_edit_types_title)) }
+                    preferenceChoices(typeChoices, types) { types = it }
+                    item { PreferenceSectionTitle(stringResource(R.string.profile_beds_baths)) }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            CountStepper(
+                                label = stringResource(R.string.profile_beds_count, beds),
+                                value = beds,
+                                onChange = { beds = it }
+                            )
+                            CountStepper(
+                                label = stringResource(R.string.profile_baths_count, baths),
+                                value = baths,
+                                onChange = { baths = it }
+                            )
+                        }
+                    }
+                    item { PreferenceSectionTitle(stringResource(R.string.profile_edit_interests_title)) }
+                    preferenceChoices(interestChoices, interests) { interests = it }
                 }
                 else -> {
                     item { Text(stringResource(R.string.profile_edit_setting_hint), color = GeoMeNowColors.Neutral600) }
@@ -234,19 +277,20 @@ fun ProfileEditRoute(
                     val next = when (kind) {
                         "budget" -> old.copy(
                             transactionModes = listOf(mode),
-                            budget = BudgetRange(
-                                min = sliderRange.start.toDouble(),
-                                max = budget.toDouble().coerceIn(
-                                    sliderRange.start.toDouble(),
-                                    sliderRange.endInclusive.toDouble()
-                                ),
-                                currency = currency,
-                                period = if (mode == TransactionMode.RENT) "month" else null
-                            )
+                            budget = budgetRange(currency, budget, sliderRange, mode == TransactionMode.RENT)
                         )
                         "areas" -> old.copy(preferredAreas = areas.toList())
                         "interests" -> old.copy(interests = interests.toList())
                         "property_types" -> old.copy(propertyTypes = types.toList())
+                        "preferences" -> old.copy(
+                            transactionModes = modes.toList(),
+                            budget = budgetRange(currency, budget, sliderRange, rentOnly),
+                            preferredAreas = areas.toList(),
+                            propertyTypes = types.toList(),
+                            interests = interests.toList(),
+                            bedsMin = beds,
+                            bathsMin = baths
+                        )
                         else -> old
                     }
                     viewModel.save(next, onBack)
@@ -263,6 +307,18 @@ fun ProfileEditRoute(
 private val BUY_BUDGET_RANGE = 100_000f..10_000_000f
 private val RENT_BUDGET_RANGE = 800f..20_000f
 
+private fun budgetRange(
+    currency: String,
+    budget: Float,
+    sliderRange: ClosedFloatingPointRange<Float>,
+    rentOnly: Boolean
+): BudgetRange = BudgetRange(
+    min = sliderRange.start.toDouble(),
+    max = budget.toDouble().coerceIn(sliderRange.start.toDouble(), sliderRange.endInclusive.toDouble()),
+    currency = currency,
+    period = if (rentOnly) "month" else null
+)
+
 private fun budgetSymbol(currency: String): String = when (currency.uppercase(Locale.US)) {
     "USD" -> "$"
     "SAR" -> "SAR "
@@ -270,6 +326,89 @@ private fun budgetSymbol(currency: String): String = when (currency.uppercase(Lo
     "EUR" -> "€"
     "GBP" -> "£"
     else -> if (currency.isNotBlank()) "$currency " else "SAR "
+}
+
+private fun LazyListScope.preferenceChoices(
+    choices: List<Pair<String, String>>,
+    selected: Set<String>,
+    onChange: (Set<String>) -> Unit
+) {
+    items(choices) { (value, label) ->
+        SelectProfileChoice(label, value in selected) {
+            onChange(if (value in selected) selected - value else selected + value)
+        }
+    }
+}
+
+@Composable
+private fun PreferenceSectionTitle(title: String) {
+    Text(
+        title,
+        color = GeoMeNowColors.Neutral900,
+        fontSize = 16.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+    )
+}
+
+@Composable
+private fun TransactionModeChips(
+    selected: Set<TransactionMode>,
+    onToggle: (TransactionMode) -> Unit
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(TransactionMode.BUY, TransactionMode.RENT).forEach { option ->
+            val isSelected = option in selected
+            val optionLabel = when (option) {
+                TransactionMode.BUY -> stringResource(R.string.profile_mode_buy)
+                TransactionMode.RENT -> stringResource(R.string.profile_mode_rent)
+                else -> option.name
+            }
+            Surface(
+                onClick = { onToggle(option) },
+                shape = RoundedCornerShape(20.dp),
+                color = if (isSelected) GeoMeNowColors.Teal500 else GeoMeNowColors.Neutral100
+            ) {
+                Text(
+                    optionLabel,
+                    color = if (isSelected) GeoMeNowColors.White else GeoMeNowColors.Neutral800,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BudgetAmountSlider(
+    currency: String,
+    rentOnly: Boolean,
+    budget: Float,
+    sliderRange: ClosedFloatingPointRange<Float>,
+    onBudget: (Float) -> Unit
+) {
+    val amount = NumberFormat.getIntegerInstance(Locale.US).format(budget.toLong())
+    val periodSuffix = if (rentOnly) stringResource(R.string.profile_edit_month) else ""
+    Text(
+        "${budgetSymbol(currency)}$amount$periodSuffix",
+        color = GeoMeNowColors.Teal700,
+        fontSize = 30.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold
+    )
+    Slider(
+        value = budget.coerceIn(sliderRange.start, sliderRange.endInclusive),
+        onValueChange = onBudget,
+        valueRange = sliderRange
+    )
+}
+
+@Composable
+private fun CountStepper(label: String, value: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedButton(onClick = { onChange((value - 1).coerceAtLeast(0)) }) { Text("−") }
+        Text(label, color = GeoMeNowColors.Neutral900, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        OutlinedButton(onClick = { onChange((value + 1).coerceAtMost(6)) }) { Text("+") }
+    }
 }
 
 @Composable

@@ -70,9 +70,12 @@ import com.noha.geomenow.domain.usecase.messaging.GetConversationsParams
 import com.noha.geomenow.domain.usecase.messaging.GetConversationsUseCase
 import com.noha.geomenow.domain.usecase.viewing.GetUpcomingViewingsParams
 import com.noha.geomenow.domain.usecase.viewing.GetUpcomingViewingsUseCase
+import com.noha.geomenow.data.session.GeoMeNowSession
 import com.noha.geoarlearning.domain.geomenow.model.viewing.ViewingStatus
 import com.noha.geomenow.presentation.common.PropertyPhoto
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import android.content.Context
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -95,8 +98,12 @@ data class MessagesUiState(
     val conversations: List<Conversation> = emptyList(),
     val viewings: List<UpcomingViewingCard> = emptyList(),
     val searchQuery: String = "",
-    val error: String? = null
+    val error: String? = null,
+    val isCorporatePortal: Boolean = false
 ) {
+    val isSearching: Boolean
+        get() = searchQuery.trim().isNotEmpty()
+
     val filteredConversations: List<Conversation>
         get() {
             val query = searchQuery.trim().lowercase(Locale.getDefault())
@@ -115,19 +122,31 @@ data class MessagesUiState(
 }
 
 @HiltViewModel
-class MessagesViewModel @Inject constructor(
+class MessagesViewModel(
     private val getConversations: GetConversationsUseCase,
-    private val getUpcoming: GetUpcomingViewingsUseCase
+    private val getUpcoming: GetUpcomingViewingsUseCase,
+    private val companyInbox: Boolean
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(MessagesUiState())
+    @Inject constructor(
+        getConversations: GetConversationsUseCase,
+        getUpcoming: GetUpcomingViewingsUseCase,
+        @ApplicationContext appContext: Context
+    ) : this(getConversations, getUpcoming, GeoMeNowSession(appContext).isCorporatePortal)
+
+    private val _uiState = MutableStateFlow(MessagesUiState(isCorporatePortal = companyInbox))
     val uiState: StateFlow<MessagesUiState> = _uiState.asStateFlow()
 
     fun load() {
         viewModelScope.launch {
-            _uiState.update { it.copy(loading = true, error = null) }
+            _uiState.update { it.copy(loading = true, error = null, isCorporatePortal = companyInbox) }
             runCatching {
-                val conv = getConversations(GetConversationsParams())
-                val views = getUpcoming(GetUpcomingViewingsParams())
+                val inbox = if (companyInbox) "company" else null
+                val conv = getConversations(GetConversationsParams(inbox = inbox))
+                val views = if (companyInbox) {
+                    DataResult.Success<List<UpcomingViewingCard>>(emptyList())
+                } else {
+                    getUpcoming(GetUpcomingViewingsParams())
+                }
                 val conversations = (conv as? DataResult.Success)?.data?.items.orEmpty()
                     .distinctBy { it.id }
                 val viewings = (views as? DataResult.Success)?.data.orEmpty()
@@ -217,77 +236,123 @@ fun MessagesScreen(
                 GeoLoadingState(message = stringResource(R.string.messages_loading), modifier = Modifier.fillMaxSize())
             state.error != null -> GeoErrorState(message = state.error, onRetry = onRetry, modifier = Modifier.fillMaxSize().padding(16.dp))
             else -> {
+                val searching = state.isSearching
+                val results = state.filteredConversations
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    item { GeoChatBanner(onOpenAi = onOpenAi) }
-                    if (state.viewings.isNotEmpty()) {
-                        item {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                    if (searching) {
+                        if (results.isEmpty()) {
+                            item {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        stringResource(R.string.messages_search_empty_title),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 18.sp,
+                                        color = GeoMeNowColors.Neutral900
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        stringResource(R.string.messages_search_empty_body),
+                                        color = GeoMeNowColors.Neutral500,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                            }
+                        } else {
+                            item {
                                 Text(
-                                    stringResource(R.string.messages_upcoming_viewings),
+                                    stringResource(R.string.messages_search_results, results.size),
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 18.sp
-                                )
-                                Text(
-                                    stringResource(R.string.messages_see_all),
-                                    color = GeoMeNowColors.Teal500,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.clickable { showViewingCalendar = true }
+                                    fontSize = 18.sp,
+                                    color = GeoMeNowColors.Neutral900
                                 )
                             }
+                            items(results, key = { it.id }) { conversation ->
+                                ConversationRow(conversation) { onOpenAgentChat(conversation.id) }
+                            }
                         }
-                        item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(state.viewings, key = { it.appointment.id }) { card ->
-                                    UpcomingCard(card) {
-                                        onBookViewing(card.appointment.propertyId)
+                    } else {
+                        if (!state.isCorporatePortal) {
+                            item { GeoChatBanner(onOpenAi = onOpenAi) }
+                        }
+                        if (!state.isCorporatePortal && state.viewings.isNotEmpty()) {
+                            item {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        stringResource(R.string.messages_upcoming_viewings),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 18.sp
+                                    )
+                                    Text(
+                                        stringResource(R.string.messages_see_all),
+                                        color = GeoMeNowColors.Teal500,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.clickable { showViewingCalendar = true }
+                                    )
+                                }
+                            }
+                            item {
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(state.viewings, key = { it.appointment.id }) { card ->
+                                        UpcomingCard(card) {
+                                            onBookViewing(card.appointment.propertyId)
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    if (state.conversations.isEmpty()) {
-                        item {
-                            MessagesEmptyBlock(onOpenAi = onOpenAi, onOpenExplore = onOpenExplore)
-                        }
-                    } else {
-                        item {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.messages_property_conversations), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GeoMeNowColors.Neutral900)
-                                if (state.unreadTotal > 0) {
-                                    Text(
-                                        stringResource(R.string.messages_unread_count, state.unreadTotal),
-                                        color = GeoMeNowColors.Teal700,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(GeoMeNowColors.Teal50)
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
+                        if (state.conversations.isEmpty()) {
+                            item {
+                                MessagesEmptyBlock(
+                                    showAi = !state.isCorporatePortal,
+                                    onOpenAi = onOpenAi,
+                                    onOpenExplore = onOpenExplore
+                                )
+                            }
+                        } else {
+                            item {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(stringResource(R.string.messages_property_conversations), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = GeoMeNowColors.Neutral900)
+                                    if (state.unreadTotal > 0) {
+                                        Text(
+                                            stringResource(R.string.messages_unread_count, state.unreadTotal),
+                                            color = GeoMeNowColors.Teal700,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(GeoMeNowColors.Teal50)
+                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        )
+                                    }
                                 }
                             }
+                            items(state.conversations, key = { it.id }) { conversation ->
+                                ConversationRow(conversation) { onOpenAgentChat(conversation.id) }
+                            }
                         }
-                        items(state.filteredConversations, key = { it.id }) { conversation ->
-                            ConversationRow(conversation) { onOpenAgentChat(conversation.id) }
+                        if (!state.isCorporatePortal) {
+                            item {
+                                QuickActionsRow(
+                                    onOpenAi = onOpenAi,
+                                    onOpenSaved = onOpenSaved,
+                                    onBookViewing = onBookViewing,
+                                    onOpenArHistory = onOpenArHistory,
+                                    state = state,
+                                    onOpenViewingCalendar = { showViewingCalendar = true }
+                                )
+                            }
                         }
-                    }
-                    item {
-                        QuickActionsRow(
-                            onOpenAi = onOpenAi,
-                            onOpenSaved = onOpenSaved,
-                            onBookViewing = onBookViewing,
-                            onOpenArHistory = onOpenArHistory,
-                            state = state,
-                            onOpenViewingCalendar = { showViewingCalendar = true }
-                        )
                     }
                     item { Spacer(Modifier.height(24.dp)) }
                 }
@@ -380,11 +445,22 @@ private fun BannerChip(icon: ImageVector, label: String) {
 }
 
 @Composable
-private fun MessagesEmptyBlock(onOpenAi: () -> Unit, onOpenExplore: () -> Unit) {
+private fun MessagesEmptyBlock(
+    showAi: Boolean,
+    onOpenAi: () -> Unit,
+    onOpenExplore: () -> Unit
+) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.messages_empty), fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = GeoMeNowColors.Neutral900)
         Spacer(Modifier.height(6.dp))
-        Text(stringResource(R.string.messages_empty_body), color = GeoMeNowColors.Neutral500, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 12.dp))
+        Text(
+            stringResource(
+                if (showAi) R.string.messages_empty_body else R.string.messages_empty_body_corporate
+            ),
+            color = GeoMeNowColors.Neutral500,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        )
         Spacer(Modifier.height(12.dp))
         Box(
             modifier = Modifier.size(80.dp)
@@ -394,10 +470,12 @@ private fun MessagesEmptyBlock(onOpenAi: () -> Unit, onOpenExplore: () -> Unit) 
         ) {
             Icon(GeoIcons.Chat, contentDescription = null, tint = GeoMeNowColors.Teal500, modifier = Modifier.size(36.dp))
         }
-        Spacer(Modifier.height(12.dp))
-        GeoPrimaryButton(text = stringResource(R.string.messages_ask_ai), onClick = onOpenAi, leadingIcon = GeoIcons.Chat)
-        Spacer(Modifier.height(8.dp))
-        GeoSecondaryButton(text = stringResource(R.string.messages_explore_properties), onClick = onOpenExplore, leadingIcon = GeoIcons.Search)
+        if (showAi) {
+            Spacer(Modifier.height(12.dp))
+            GeoPrimaryButton(text = stringResource(R.string.messages_ask_ai), onClick = onOpenAi, leadingIcon = GeoIcons.Chat)
+            Spacer(Modifier.height(8.dp))
+            GeoSecondaryButton(text = stringResource(R.string.messages_explore_properties), onClick = onOpenExplore, leadingIcon = GeoIcons.Search)
+        }
     }
 }
 

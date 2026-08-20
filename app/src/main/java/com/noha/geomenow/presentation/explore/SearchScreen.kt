@@ -90,7 +90,8 @@ fun SearchRoute(
         onOpenSort = { filterSheet = "sort" },
         onRetry = viewModel::retry,
         onResetFilters = viewModel::resetFilters,
-        onLoadMore = viewModel::loadMore
+        onLoadMore = viewModel::loadMore,
+        onSaveSearch = viewModel::saveCurrentSearch
     )
     filterSheet?.let { sheet ->
         SearchFiltersDialog(
@@ -129,6 +130,7 @@ fun SearchScreen(
     onRetry: () -> Unit,
     onResetFilters: () -> Unit = {},
     onLoadMore: () -> Unit,
+    onSaveSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     GeoPullToRefresh(
@@ -154,7 +156,7 @@ fun SearchScreen(
             )
         }
         item {
-            SearchHistoryRows(state.recentSearches, state.savedSearchCount)
+            SearchHistoryRows(state.recentSearches, state.savedSearchCount, onSaveSearch)
         }
         item {
             SearchFilterRow(
@@ -397,8 +399,13 @@ private fun SearchTopBar(
 }
 
 @Composable
-private fun SearchHistoryRows(recent: List<String>, savedCount: Int) {
-    if (recent.isEmpty() && savedCount == 0) return
+private fun SearchHistoryRows(recent: List<String>, savedCount: Int, onSaveSearch: () -> Unit = {}) {
+    if (recent.isEmpty() && savedCount == 0) {
+        TextButton(onClick = onSaveSearch, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.search_save_current))
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(GeoMeNowSpacing.Sp2)) {
         if (recent.isNotEmpty()) {
             HistoryRow(
@@ -413,6 +420,9 @@ private fun SearchHistoryRows(recent: List<String>, savedCount: Int) {
                 label = stringResource(R.string.search_saved_searches),
                 value = stringResource(R.string.search_saved_searches_count, savedCount)
             )
+        }
+        TextButton(onClick = onSaveSearch) {
+            Text(stringResource(R.string.search_save_current))
         }
     }
 }

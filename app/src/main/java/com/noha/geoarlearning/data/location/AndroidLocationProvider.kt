@@ -106,8 +106,10 @@ class AndroidLocationProvider(
 
             val request = CurrentLocationRequest.Builder()
                 .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
-                .setMaxUpdateAgeMillis(5_000L)
-                .setDurationMillis(15_000L)
+                // Accept a recent fix so cold start does not wait on a brand-new
+                // satellite lock when the user already has a good reading.
+                .setMaxUpdateAgeMillis(30_000L)
+                .setDurationMillis(20_000L)
                 .build()
 
             locationClient.getCurrentLocation(
@@ -119,28 +121,56 @@ class AndroidLocationProvider(
                         return@addOnSuccessListener
                     }
 
-                    if (location == null) {
+                    if (location != null) {
                         continuation.resume(
-                            Result.failure(
-                                IllegalStateException(
-                                    "Current location is unavailable."
-                                )
-                            )
+                            Result.success(location.toLocationSample())
                         )
-                    } else {
-                        continuation.resume(
-                            Result.success(
-                                location.toLocationSample()
-                            )
-                        )
+                        return@addOnSuccessListener
                     }
+
+                    // Fresh fix timed out — use the fused provider's last known
+                    // reading so we do not fall back to a stale city from prefs.
+                    locationClient.lastLocation
+                        .addOnSuccessListener { last ->
+                            if (!continuation.isActive) return@addOnSuccessListener
+                            if (last != null) {
+                                continuation.resume(
+                                    Result.success(last.toLocationSample())
+                                )
+                            } else {
+                                continuation.resume(
+                                    Result.failure(
+                                        IllegalStateException(
+                                            "Current location is unavailable."
+                                        )
+                                    )
+                                )
+                            }
+                        }
+                        .addOnFailureListener { error ->
+                            if (continuation.isActive) {
+                                continuation.resume(Result.failure(error))
+                            }
+                        }
                 }
                 .addOnFailureListener { error ->
-                    if (continuation.isActive) {
-                        continuation.resume(
-                            Result.failure(error)
-                        )
-                    }
+                    if (!continuation.isActive) return@addOnFailureListener
+                    locationClient.lastLocation
+                        .addOnSuccessListener { last ->
+                            if (!continuation.isActive) return@addOnSuccessListener
+                            if (last != null) {
+                                continuation.resume(
+                                    Result.success(last.toLocationSample())
+                                )
+                            } else {
+                                continuation.resume(Result.failure(error))
+                            }
+                        }
+                        .addOnFailureListener {
+                            if (continuation.isActive) {
+                                continuation.resume(Result.failure(error))
+                            }
+                        }
                 }
         }
 

@@ -18,6 +18,13 @@ fun NavController.navigateToMainClearingBackStack(startOnAr: Boolean = false) {
     }
 }
 
+fun NavController.navigateToCorporateClearingBackStack() {
+    navigate(GeoMeNowRoutes.CORPORATE_GRAPH) {
+        popUpTo(graph.id) { inclusive = true }
+        launchSingleTop = true
+    }
+}
+
 /** Clears onboarding and opens auth. */
 fun NavController.navigateToAuthClearingOnboarding() {
     navigate(GeoMeNowRoutes.AUTH_GRAPH) {
@@ -81,6 +88,8 @@ fun NavController.navigateToViewingConfirmation(viewingId: String) {
 fun shouldShowBottomBar(route: String?): Boolean {
     if (route == null) return false
     if (route == GeoMeNowRoutes.LOCATION_GATE) return false
+    if (route.startsWith("corporate")) return false
+    if (route == GeoMeNowRoutes.NOTIFICATIONS) return false
     if (GeoMeNowTab.leafRoutes.contains(route)) return true
     if (GeoMeNowTab.graphRoutes.contains(route)) return true
     // Nested destinations under a tab graph (future children)
